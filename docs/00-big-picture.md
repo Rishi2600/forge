@@ -107,6 +107,37 @@ laptop-class CPU), so it writes Shakespeare-flavoured nonsense. The point is
 the **engine**. Doc 10 explains how to point the same engine at real
 Llama-family weights.
 
+## Beyond one engine: the Lab and the Cluster
+
+Forge grew into a small version of the whole lifecycle real AI teams run:
+
+```
+   TRAIN            EVALUATE           IMPROVE                 SERVE                   OPERATE
+ forge/train.py -> forge/lab/evals -> forge/lab/sft (LoRA)  -> forge/engine         -> forge/cluster
+ (docs 01-03)      (doc 11)           forge/lab/grpo (RL)     multi-LoRA serving      routing, failover,
+                                      (docs 12, 14)           (docs 04-10, 13)        autoscaling, canary
+                                                                                      rollouts (docs 15-17)
+```
+
+- **The Lab** measures model versions (evals), teaches new voices cheaply
+  (LoRA adapters), and teaches new behaviour from a reward (GRPO rhyme
+  training).
+- **The Cluster** runs many engine replicas behind one gateway, routes each
+  request to the replica most likely to have its prompt cached, survives
+  crashes mid-answer, scales with traffic, and deploys new versions
+  gradually. It rolls back automatically when errors, latency or the Lab's
+  own quality score get worse.
+
+| Doc | Topic |
+|---|---|
+| 11 | Evals: a report card for every model version |
+| 12 | LoRA: fine-tuning with 5% of the parameters |
+| 13 | Multi-LoRA serving: many fine-tunes in one batch |
+| 14 | RL with GRPO: teaching the model to rhyme (and two reward hacks) |
+| 15 | Cluster: gateway, replicas, routing, failover |
+| 16 | Autoscaling |
+| 17 | Canary rollouts with eval gates and automatic rollback |
+
 ## Check yourself
 
 1. Why does generating a 100-token answer need (at least) 100 passes through
