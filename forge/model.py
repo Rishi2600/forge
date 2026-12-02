@@ -142,3 +142,72 @@ class Block(nn.Module):
         x = x + self.self_attn(self.input_layernorm(x), positions, rope)
         x = x + self.mlp(self.post_attention_layernorm(x))
         return x
+
+
+# ----------------------------------------------------------------------- model
+class Transformer(nn.Module):
+    def __init__(self, cfg: ModelConfig):
+        super().__init__()
+        assert cfg.dim % cfg.n_heads == 0
+        assert cfg.n_heads % cfg.n_kv_heads == 0
+        self.cfg = cfg
+        self.embed_tokens = nn.Embedding(cfg.vocab_size, cfg.dim)
+        self.layers = nn.ModuleList([Block(cfg, i) for i in range(cfg.n_layers)])
+        self.norm = RMSNorm(cfg.dim, cfg.norm_eps)
+        self.lm_head = nn.Linear(cfg.dim, cfg.vocab_size, bias=False)
+        if cfg.tie_embeddings:
+            self.lm_head.weight = self.embed_tokens.weight
+        self.rope = RotaryEmbedding(cfg.head_dim, cfg.max_seq_len, cfg.rope_theta)
+        self.apply(self._init_weights)
+        # GPT-2 style: scale down residual output projections by depth
+        for name, p in self.named_parameters():
+            if name.endswith("o_proj.weight") or name.endswith("down_proj.weight"):
+                nn.init.normal_(p, mean=0.0, std=0.02 / math.sqrt(2 * cfg.n_layers))
+
+    @staticmethod
+    def _init_weights(m):
+        if isinstance(m, nn.Linear):
+            nn.init.normal_(m.weight, mean=0.0, std=0.02)
+        elif isinstance(m, nn.Embedding):
+            nn.init.normal_(m.weight, mean=0.0, std=0.02)
+
+    def num_params(self) -> int:
+        seen, total = set(), 0
+        for p in self.parameters():
+            if id(p) not in seen:
+                seen.add(id(p))
+                total += p.numel()
+        return total
+
+    def forward(self, tokens, positions=None, targets=None):
+        """tokens [B, T] -> logits [B, T, V] (and the loss if targets are given)."""
+        if positions is None:
+            positions = torch.arange(tokens.shape[-1], device=tokens.device)
+        x = self.embed_tokens(tokens)
+        for layer in self.layers:
+            x = layer(x, positions, self.rope)
+        x = self.norm(x)
+        logits = self.lm_head(x)
+        if targets is not None:
+            loss = F.cross_entropy(
+                logits.float().view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1
+            )
+            return logits, loss
+        return logits
+
+    @torch.no_grad()
+    def generate_naive(self, ids: list[int], max_new_tokens: int, eos_id: int | None = None):
+        """Greedy decoding that recomputes the WHOLE sequence for every new token.
+
+        This is the "no KV cache" baseline: correct but wasteful. The engine's
+        output is tested against this, and the benchmark compares the two.
+        """
+        out = list(ids)
+        for _ in range(max_new_tokens):
+            x = torch.tensor([out[-self.cfg.max_seq_len :]])
+            logits = self(x)[0, -1]
+            nxt = int(logits.argmax())
+            out.append(nxt)
+            if eos_id is not None and nxt == eos_id:
+                break
+        return out[len(ids) :]
