@@ -359,6 +359,55 @@ function renderAutoscaler(as) {
   });
 }
 
+function renderTraffic() {
+  const sec = Math.floor(Date.now() / 1000);
+  for (const k of S.bucket.keys()) if (k < sec - 130) S.bucket.delete(k);
+  const s = S.snap;
+  if (s) $("tr-sum").textContent = `${s.load.name === "off" ? "load generator off" : `${s.load.name} · target ${s.load.current_rps} rps`} · sent ${s.load.sent}`;
+  chart($("traffic-chart"), (c, w, h) => {
+    const N = 120, pad = { l: 34, b: 14, t: 6, r: 44 };
+    const versions = new Set(); for (const b of S.bucket.values()) Object.keys(b).forEach((v) => versions.add(v));
+    const series = [...versions];
+    const rows = []; let maxv = 4;
+    for (let i = 0; i < N; i++) { const b = S.bucket.get(sec - N + i) || {}; rows.push(b); maxv = Math.max(maxv, Object.values(b).reduce((x, y) => x + y, 0)); }
+    const W = w - pad.l - pad.r, H = h - pad.t - pad.b, bw = W / N;
+    c.fillStyle = "#55555f"; c.font = "9.5px ui-monospace, monospace"; c.textAlign = "right";
+    for (const f of [0, 0.5, 1]) { const y = pad.t + H - f * H; c.fillText(String(Math.round(f * maxv)), pad.l - 5, y + 3); c.strokeStyle = "rgba(255,255,255,.05)"; c.beginPath(); c.moveTo(pad.l, y); c.lineTo(w - pad.r, y); c.stroke(); }
+    c.save(); c.translate(9, pad.t + H / 2); c.rotate(-Math.PI / 2); c.textAlign = "center"; c.fillText("req/s", 0, 0); c.restore();
+    rows.forEach((b, i) => {
+      let acc = 0;
+      for (const v of series) {
+        const n = b[v] || 0; if (!n) continue;
+        const y0 = pad.t + H - (acc / maxv) * H, y1 = pad.t + H - ((acc + n) / maxv) * H;
+        c.fillStyle = vcol(v); c.globalAlpha = 0.85; c.fillRect(pad.l + i * bw, y1, Math.max(1, bw - 1), y0 - y1); acc += n;
+      }
+      c.globalAlpha = 1;
+    });
+    // p95 TTFT history line (right axis)
+    const hist = S.ttftHist || (S.ttftHist = []);
+    if (s && (!hist.length || hist[hist.length - 1].t !== s.t)) { hist.push({ t: s.t, v: s.all.p95_ttft_ms }); if (hist.length > 240) hist.shift(); }
+    const pts = hist.filter((x) => x.v != null && x.t > sec - N);
+    if (pts.length > 1) {
+      const maxT = Math.max(200, ...pts.map((x) => x.v));
+      c.beginPath(); pts.forEach((x, i) => { const px = pad.l + ((x.t - (sec - N)) / N) * W, py = pad.t + H - (x.v / maxT) * H; i ? c.lineTo(px, py) : c.moveTo(px, py); });
+      c.strokeStyle = "#e9e6df"; c.lineWidth = 1.3; c.setLineDash([4, 3]); c.stroke(); c.setLineDash([]);
+      c.textAlign = "left"; c.fillStyle = "#8b8a93"; c.fillText(`${Math.round(maxT)}ms`, w - pad.r + 4, pad.t + 8); c.fillText("p95 TTFT", w - pad.r + 4, pad.t + 20);
+    }
+  });
+}
+
+function renderLab() {
+  const rows = S.lab;
+  const vByLab = {}; if (S.snap) for (const [v, info] of Object.entries(S.snap.registry)) vByLab[v] = info;
+  if (!rows.length) { $("leaderboard").innerHTML = `<div class="empty">No evals yet. Run <span class="mono">make lab</span>.</div>`; return; }
+  const maxQ = Math.max(...rows.map((r) => r.quality));
+  $("leaderboard").innerHTML = `<table><tr><th>model</th><th>quality</th><th>rhyme</th><th>sounds</th><th>meter</th><th>distinct</th><th>stops</th><th>ppl</th></tr>${
+    rows.map((r, i) => `<tr class="${i === 0 ? "top" : ""}"><td>${esc(r.name)}</td><td class="q">${r.quality.toFixed(3)}<i style="width:${(28 * r.quality) / maxQ}px"></i></td>
+      <td>${(r.rhyme_rate * 100).toFixed(0)}%</td><td>${r.sound_variety != null ? r.sound_variety.toFixed(2) : "-"}</td><td>${(r.meter_rate * 100).toFixed(0)}%</td><td>${r.distinct3.toFixed(2)}</td>
+      <td>${(r.stop_rate * 100).toFixed(0)}%</td><td>${r.val_ppl != null ? r.val_ppl.toFixed(1) : (r.voice_ppl != null ? `${r.voice_ppl.toFixed(1)}*` : "-")}</td></tr>`).join("")}</table>
+    <div class="mono dim" style="font-size:9.5px;margin-top:5px">* adapters show perplexity on their own characters' held-out speeches</div>`;
+}
+
 function chart(cv, draw) {
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
   if (!w || !h) return;
@@ -395,6 +444,28 @@ $("btn-kill").onclick = () => post("/cluster/kill", {});
 $("routing").onchange = () => post("/cluster/config", { routing: $("routing").value });
 $("autoscale").onchange = () => post("/cluster/config", { autoscale: $("autoscale").checked });
 
+// --------------------------------------------------------------- help
+const HELP = {
+  replicas: `<h3>Replicas</h3>Each card is one copy of the model running as its own process with its own engine and KV cache. <b>starting</b>: loading the model. <b>ready</b>: serving. <b>draining</b>: finishing its last requests before shutting down, so nobody's answer is cut off. <b>dead</b>: crashed or killed; the gateway retries its requests elsewhere. Click <b>engine console</b> to open that replica's own live view.`,
+  topology: `<h3>Topology</h3>The glowing core is the <b>gateway</b>: every request enters there. Towers are replicas, coloured by model version; a tower grows with its KV-cache use and the number of requests it is serving. Each particle is a request flying to its replica and its answer flying back. Red particles are failures being rescued by <b>failover</b>.`,
+  rollout: `<h3>Canary rollouts</h3>A new model version first gets a small share of real traffic (10%), then 50%, then everything. At the end of each stage, <b>gates</b> compare it with the stable version: error rate, p95 time-to-first-token, and <b>online quality</b> (the Lab's eval score computed on live answers). All gates pass: next stage. Any gate fails: <b>automatic rollback</b>. Before any of that, an <b>offline gate</b> checks the version's Lab leaderboard score.`,
+  autoscaler: `<h3>Autoscaler</h3>Watches the load per replica (requests in flight + queued). When it stays above the target for a few seconds, it starts a replica; when it stays low for a while, it drains one. A cooldown stops it from flapping. If replicas crash below the minimum, it replaces them immediately (<b>self-healing</b>).`,
+  traffic: `<h3>Traffic</h3>Finished requests per second, coloured by the version that served them, so you can see a canary's share grow stage by stage. The dashed line is p95 time-to-first-token: how long the slowest 5% of users waited for the first word.`,
+  lab: `<h3>Lab leaderboard</h3>Offline evals from <span class="mono">forge.lab.evals</span>: every model version and adapter generates text for a fixed set of prompts and is scored on rhyme, meter, variety (distinct word-trigrams), whether it ends speeches properly, and perplexity. <b>quality</b> combines them into one number; the cluster refuses to canary a version whose quality is much lower than stable's.`,
+};
+let helpOpen = null;
+document.querySelectorAll(".help").forEach((b) => b.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  const key = b.dataset.help, pop = $("help-pop");
+  document.querySelectorAll(".help").forEach((x) => x.classList.remove("on"));
+  if (helpOpen === key) { pop.style.display = "none"; helpOpen = null; return; }
+  helpOpen = key; b.classList.add("on"); pop.innerHTML = HELP[key]; pop.style.display = "block";
+  const r = b.getBoundingClientRect();
+  pop.style.left = `${Math.min(innerWidth - 380, Math.max(10, r.left - 170))}px`;
+  pop.style.top = `${r.bottom + 8 + 260 > innerHeight ? r.top - pop.offsetHeight - 8 : r.bottom + 8}px`;
+}));
+document.addEventListener("click", () => { $("help-pop").style.display = "none"; helpOpen = null; document.querySelectorAll(".help").forEach((x) => x.classList.remove("on")); });
+
 let bannerT;
 function banner(kind, title, sub = "") {
   const el = $("banner"); el.className = `banner show ${kind}`; el.innerHTML = `${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ""}`;
@@ -402,5 +473,8 @@ function banner(kind, title, sub = "") {
 }
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), 4000); }
 
-setInterval(() => { if (dirty) render(); }, 250);
+async function loadLab() { try { S.lab = await (await fetch("/lab/leaderboard")).json(); renderLab(); } catch { /* ignore */ } }
+setInterval(() => { if (dirty) render(); renderTraffic(); }, 250);
+setInterval(loadLab, 10000);
+loadLab();
 connect();
