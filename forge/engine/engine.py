@@ -27,6 +27,7 @@ import torch
 
 from ..model import Transformer
 from ..tokenizer import Tokenizer
+from ..lab.lora import set_routes
 from .attention import AttnContext, KVCache, SeqSlice, slots_for
 from .block_manager import BlockManager
 from .sampler import probs_from_logits, sample
@@ -42,6 +43,13 @@ class EngineConfig:
     max_num_seqs: int = 32
     enable_prefix_caching: bool = True
     spec_k: int = 0  # draft tokens per step; 0 disables speculative decoding
+
+
+@dataclass
+class AdapterInfo:
+    name: str
+    path: str
+    config: dict
 
 
 @dataclass
@@ -97,6 +105,16 @@ class LLMEngine:
         self.seqs: dict[str, Sequence] = {}
         self.spec_proposed = 0
         self.spec_accepted = 0
+        self.adapters: dict[str, AdapterInfo] = {}
+
+    # ------------------------------------------------------------- adapters
+    def load_adapter(self, adapter_dir: str, name: str | None = None) -> str:
+        """Attach a LoRA adapter to the main model; requests select it by name."""
+        from ..lab.lora import attach_adapter
+
+        name, cfg = attach_adapter(self.model, adapter_dir, name)
+        self.adapters[name] = AdapterInfo(name, str(adapter_dir), cfg)
+        return name
 
     # ------------------------------------------------------------- public api
     @property
@@ -104,17 +122,19 @@ class LLMEngine:
         return self.draft is not None and self.cfg.spec_k > 0
 
     def add_request(self, prompt: str | list[int], params: SamplingParams | None = None,
-                    request_id: str | None = None) -> Sequence:
+                    request_id: str | None = None, adapter: str | None = None) -> Sequence:
         params = params or SamplingParams()
+        if adapter is not None and adapter not in self.adapters:
+            raise ValueError(f"unknown adapter {adapter!r}; loaded: {sorted(self.adapters)}")
         ids = self.tok.encode(prompt) if isinstance(prompt, str) else list(prompt)
         if not ids:
             ids = [self.tok.eos_id]  # an empty prompt means "start of a new speech"
         if len(ids) >= self.max_model_len:
             ids = ids[-(self.max_model_len - 1):]
-        seq = Sequence(ids, params, request_id)
+        seq = Sequence(ids, params, request_id, adapter)
         self.seqs[seq.request_id] = seq
         self.scheduler.add(seq)
-        self._emit({"type": "request", "id": seq.seq_id, "rid": seq.request_id,
+        self._emit({"type": "request", "id": seq.seq_id, "rid": seq.request_id, "adapter": adapter,
                     "prompt": self.tok.decode(ids), "prompt_len": len(ids),
                     "max_tokens": params.max_tokens, "temperature": params.temperature})
         return seq
@@ -269,7 +289,22 @@ class LLMEngine:
             return {}
         ctx = AttnContext(cache, slices, torch.cat(slot_parts))
         idx = torch.tensor(logit_rows, dtype=torch.long) if logit_rows else torch.zeros(0, dtype=torch.long)
-        logits = model(torch.tensor(tokens), torch.tensor(positions), ctx=ctx, logits_idx=idx)
+        routes = None
+        if model is self.model and self.adapters:
+            # multi-LoRA: group the flat batch's rows by adapter
+            rows_by_adapter: dict[str, list[int]] = {}
+            off = 0
+            for seq, toks, _ in feeds:
+                if toks and seq.adapter:
+                    rows_by_adapter.setdefault(seq.adapter, []).extend(range(off, off + len(toks)))
+                off += len(toks)
+            routes = [(a, torch.tensor(r)) for a, r in rows_by_adapter.items()] or None
+            set_routes(model, routes)
+        try:
+            logits = model(torch.tensor(tokens), torch.tensor(positions), ctx=ctx, logits_idx=idx)
+        finally:
+            if routes:
+                set_routes(model, None)
         out, i = {}, 0
         for sid, r in owners:
             out[sid] = logits[i:i + r]

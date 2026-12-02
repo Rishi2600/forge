@@ -42,8 +42,10 @@ _ids = itertools.count()
 
 
 class Sequence:
-    def __init__(self, prompt_ids: list[int], params: SamplingParams, request_id: str | None = None):
+    def __init__(self, prompt_ids: list[int], params: SamplingParams, request_id: str | None = None,
+                 adapter: str | None = None):
         self.seq_id = next(_ids)
+        self.adapter = adapter  # LoRA adapter name, None = base model
         self.request_id = request_id or f"req-{self.seq_id}"
         self.prompt_len = len(prompt_ids)
         self.tokens: list[int] = list(prompt_ids)
