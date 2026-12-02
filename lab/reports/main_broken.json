@@ -1,0 +1,58 @@
+{
+  "name": "main_broken",
+  "adapter": null,
+  "time": "2026-12-02 01:21:59",
+  "seconds": 2.7,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.0082,
+    "meter_rate": 0.1479,
+    "syllable_dev": 17.07,
+    "distinct3": 0.9688,
+    "repeated_lines": 0.0,
+    "sound_variety": 0.9859,
+    "stop_rate": 0.0,
+    "avg_lines": 2.96,
+    "val_ppl": 9427.702,
+    "quality": 0.3331
+  },
+  "samples": [
+    {
+      "prompt": "Boatswain:\n",
+      "text": "\n\n,,inr isxue w doth's his hisake? onel\ufffdOM than leored,hun?g Y bsyight:ishish cour worards. but youropherntntntntntntntntnts coodind fas baatment w wilti per c- anment b the? the dayameit-ff\n- bl tuke quastayllifeha",
+      "finish": "length"
+    },
+    {
+      "prompt": "Pedant:\n",
+      "text": "iancelleow,,mankar diee: mine inps see seeNoillordawble lea--- thatamul it from anianinkish wep C downideianon::\n\n,ceifeple cons iss wellood trueg comesg::\n\n,ake ent: moreICi of's headpxurelyg\n,--gsves day day cannot V wellitityeace it by",
+      "finish": "length"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": ",rant well iss RomesvesraAU beinotss willillillillillillillillillJation andg:al well wuity,feillillillnt agG un Lordless there there there of man tell tell tell thinkgsg:erro. w wother.oodaseThere the the beforevery norusaryhan dayam that theseilt Rth shall shall shalloundond onman when '",
+      "finish": "length"
+    },
+    {
+      "prompt": "BIANCA:\n",
+      "text": "xxomomomomomom love thoues were beth withdomomomomomomom bl'tide A daughter... whichssindatom prince dayThide day debleen-? Lordisyingsom sosyrINGgh wereal- the the the the the the the manan must must usic T the A he one dayThere tocllitrmitigniotitostksx\n",
+      "finish": "length"
+    },
+    {
+      "prompt": "FERDINAND:\n",
+      "text": ":,--titiment Ietetakak manull himHA didksThingsack saityOeellite A?DYss?s die\n: wep is is shep;tRAN bloodescheerice\ufffd't itity- b A- the manARD:\n\n\n\nqu men tong--------- brHAhy ishal- tong comesy I it it itings; how",
+      "finish": "length"
+    },
+    {
+      "prompt": "CURTIS:\n",
+      "text": "alignignignur??s be- comm comm commcc oldld:s be be? slousele? theyswlesomom hap would would didwards.' cissPETRUCHIO sir,y Clan ho ho hoORK-iririririririririrswi nowaveble at ex herirersy theyonaselyowess wisureanmosaresure Cl:\n\nS?",
+      "finish": "length"
+    }
+  ]
+}
