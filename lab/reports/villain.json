@@ -1,0 +1,59 @@
+{
+  "name": "villain",
+  "adapter": "villain",
+  "time": "2026-12-02 01:21:37",
+  "seconds": 1.7,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.0,
+    "meter_rate": 0.9,
+    "syllable_dev": 1.391,
+    "distinct3": 0.9792,
+    "repeated_lines": 0.0,
+    "sound_variety": 0.9909,
+    "stop_rate": 0.9167,
+    "avg_lines": 2.29,
+    "val_ppl": null,
+    "voice_ppl": 11.676,
+    "quality": 0.7479
+  },
+  "samples": [
+    {
+      "prompt": "GLOUCESTER:\n",
+      "text": "I am my brother's womb thank'd as I befy.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KING RICHARD III:\n",
+      "text": "My lord, for he comes, and soonest,\nTo be so back'd in every part of thine eyes,\nTo hold him to the right.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "GLOUCESTER:\n",
+      "text": "What sits not on?\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KING RICHARD III:\n",
+      "text": "The nodle is a traitor of his coldness,\nWhen nature of the chamberls from the other,\nThe last become bold with years; and, merry,\nFor that I'll quick the heavens with thee good times.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "GLOUCESTER:\n",
+      "text": "Then, if you fill, I see. I have solembled\nThe kingdom of the war, and your brother's life\nWith tears that loves the life in hap;\nWhat, here I claim her, and deliver him,\nAnd make you king in Bohemia's guard.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KING RICHARD III:\n",
+      "text": "I pardon him, nor of your grace and honour.\n",
+      "finish": "stop"
+    }
+  ]
+}

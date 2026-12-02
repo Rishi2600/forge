@@ -1,0 +1,23 @@
+{
+  "name": "villain",
+  "rank": 8,
+  "alpha": 16.0,
+  "targets": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "speakers": [
+    "GLOUCESTER",
+    "KING RICHARD III"
+  ],
+  "base_model": "checkpoints/main",
+  "base_voice_ppl": 12.43,
+  "params": 227328,
+  "best_step": 25,
+  "voice_ppl": 11.814
+}
