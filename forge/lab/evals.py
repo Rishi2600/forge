@@ -170,7 +170,10 @@ def save_report(report: dict, lab_dir: Path = LAB_DIR) -> None:
 
 def leaderboard_md(board: list[dict]) -> str:
     cols = ["name", "quality", "rhyme_rate", "sound_variety", "meter_rate", "distinct3", "stop_rate", "val_ppl", "voice_ppl"]
-    lines = ["# Forge Lab leaderboard", "", "Sorted by `quality`. See docs/11-evals.md for what each column means.", "",
+    lines = ["# Forge Lab leaderboard", "", "Sorted by `quality`. See docs/11-evals.md for what each column means.",
+             "The cluster deploys a version only if its quality is within 0.10 of stable's and its `val_ppl`",
+             "is at most 1.5x stable's: high quality with high perplexity (rhymer_v1, rhymer_v2) means the",
+             "model games the form metrics while its language degrades (docs 14 and 17).", "",
              "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for r in board:
         lines.append("| " + " | ".join("-" if r.get(c) is None else str(r.get(c)) for c in cols) + " |")
