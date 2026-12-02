@@ -29,6 +29,18 @@ DEFAULT_REGISTRY = {
             "lab_name": "base",
             "description": "dropout retrain + LoRA adapters + speculative decoding",
         },
+        "v3-rhymer": {
+            "checkpoint": "checkpoints/main_rhymer",
+            "draft": "checkpoints/draft",
+            "lab_name": "main_rhymer",
+            "description": "GRPO rhyme-tuned (adapter merged into the weights)",
+        },
+        "v3-slow": {
+            "checkpoint": "checkpoints/main_rhymer",
+            "lab_name": "main_rhymer",
+            "faults": {"latency_ms": 600},
+            "description": "rollback demo: good model, but every request is 600 ms slower",
+        },
         "v3-broken": {
             "checkpoint": "checkpoints/main_broken",
             "lab_name": "main_broken",
