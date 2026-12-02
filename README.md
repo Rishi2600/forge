@@ -7,15 +7,9 @@ own small Llama-style model on Shakespeare and builds every other layer on
 top of it. Each piece is a real technique used in production systems,
 written in readable PyTorch, tested, benchmarked, and explained for beginners.
 
-**New here?** [LOCAL_SETUP.md](LOCAL_SETUP.md) gets it running on your
-machine in about 10 minutes, and [docs/00-big-picture.md](docs/00-big-picture.md)
-explains how it all fits together.
-
-![Forge Cluster console](docs/img/cluster_rollback.png)
-*The cluster console: the autoscaler has grown to 3 replicas under spike traffic, and a corrupted model version was canaried and automatically rolled back by the quality gate (errors and latency were fine; its answers were gibberish).*
-
-![Forge engine console](docs/img/console.png)
-*The engine console: 20 requests sharing one paged KV cache, speculative decoding on, prefix-cache hits.*
+**New here?** The [Quickstart](#quickstart) gets it running in a few minutes,
+and [docs/00-big-picture.md](docs/00-big-picture.md) explains how it all fits
+together.
 
 ## The platform
 
@@ -63,16 +57,19 @@ explains how it all fits together.
 
 ## Quickstart
 
+Needs Python 3.10 or newer and `make` (Linux, macOS, or WSL2 on Windows). The
+trained models come with the clone; `make setup` only downloads the Python
+packages (CPU-only torch is about 200 MB).
+
 ```bash
-tar -xf forge.tar && cd forge
+git clone https://github.com/Rishi2600/forge.git && cd forge
 make setup      # .venv with CPU-only torch + everything else
 make check      # verify install with one real generation
 make serve      # engine + console    -> http://127.0.0.1:8000
 make cluster    # cluster + console   -> http://127.0.0.1:9000
 ```
 
-Full details, a guided cluster tour, native-Windows steps and troubleshooting
-are in **[LOCAL_SETUP.md](LOCAL_SETUP.md)**. `make help` lists every target.
+`make help` lists every target.
 
 Both servers speak the OpenAI API, including LoRA adapters by model name:
 
@@ -180,7 +177,6 @@ bench/          engine benchmarks + results
 docs/           18 beginner docs (00-17), one per concept
 scripts/        install check, Lab pipeline, console screenshot tools
 tests/          the test suite
-LOCAL_SETUP.md  step-by-step local guide
 ```
 
 ## Honest limitations
