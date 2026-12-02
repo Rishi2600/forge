@@ -1,0 +1,7 @@
+# Test and tooling dependencies (on top of requirements.txt)
+-r requirements.txt
+pytest>=8
+# optional: enables the test that compares Forge's logits with Hugging Face's Llama
+transformers>=4.40
+# optional: console screenshots (scripts/screenshot_console.py); then run: playwright install chromium
+# playwright>=1.45
