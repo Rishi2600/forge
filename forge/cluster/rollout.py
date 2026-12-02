@@ -16,6 +16,7 @@ gradually and lets measurements decide:
         errors   canary error rate <= max(max_error_rate, stable + error_margin)
         latency  canary p95 TTFT <= stable p95 * ttft_ratio + ttft_slack_ms
         quality  canary online quality >= stable online quality - quality_drop
+                 (measured since the rollout began, so evidence accumulates)
      All pass -> next stage. Any fails -> ROLLBACK.
   3. FAST FAIL: at any moment, if the canary's error rate is far above the
      limit, roll back immediately without waiting for the stage to end
@@ -170,10 +171,14 @@ class RolloutController:
             lim = s["p95_ttft_ms"] * r.ttft_ratio + r.ttft_slack_ms
             checks.append({"name": "latency p95 TTFT", "canary": c["p95_ttft_ms"], "stable": s["p95_ttft_ms"],
                            "limit": round(lim, 1), "pass": c["p95_ttft_ms"] <= lim})
-        if c.get("quality") is not None and s.get("quality") is not None:
-            lim = s["quality"] - r.quality_drop
-            checks.append({"name": "quality", "canary": c["quality"], "stable": s["quality"],
-                           "limit": round(lim, 4), "pass": c["quality"] >= lim})
+        # quality is noisy on a handful of answers, so it accumulates evidence
+        # over the whole rollout (both versions, same period) instead of one stage
+        cq = self.metrics.stats(since=self.started_at, seconds=None, version=self.canary, with_quality=True)
+        sq = self.metrics.stats(since=self.started_at, seconds=None, version=self.stable, with_quality=True)
+        if cq.get("quality") is not None and sq.get("quality") is not None:
+            lim = sq["quality"] - r.quality_drop
+            checks.append({"name": "quality", "canary": cq["quality"], "stable": sq["quality"],
+                           "limit": round(lim, 4), "pass": cq["quality"] >= lim})
         checks.append({"name": "traffic", "canary": c["requests"], "stable": s["requests"],
                        "limit": 3, "pass": c["requests"] >= 3})
         return checks
