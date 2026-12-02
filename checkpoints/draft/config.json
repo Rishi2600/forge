@@ -1,0 +1,17 @@
+{
+  "vocab_size": 1027,
+  "dim": 128,
+  "n_layers": 2,
+  "n_heads": 4,
+  "n_kv_heads": 1,
+  "ffn_hidden": 384,
+  "max_seq_len": 512,
+  "rope_theta": 10000.0,
+  "norm_eps": 1e-05,
+  "tie_embeddings": true,
+  "_meta": {
+    "step": 450,
+    "val_loss": 3.537504959106445,
+    "preset": "draft"
+  }
+}

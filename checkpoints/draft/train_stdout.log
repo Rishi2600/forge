@@ -1,0 +1,48 @@
+vocab size: 1027
+tokens: train=413,783 val=45,976
+params: 508,928  config: {'vocab_size': 1027, 'dim': 128, 'n_layers': 2, 'n_heads': 4, 'n_kv_heads': 1, 'ffn_hidden': 384, 'max_seq_len': 512, 'rope_theta': 10000.0, 'norm_eps': 1e-05, 'tie_embeddings': True}
+~169 ms/step, 48,562 tok/s -> planning 2134 steps
+{"step": 50, "train_loss": 5.2281, "val_loss": 5.23, "lr": 0.00153, "tokens": 409600, "seconds": 8.3}
+{"step": 100, "train_loss": 4.0425, "val_loss": 4.2026, "lr": 0.003, "tokens": 819200, "seconds": 17.5}
+{"step": 150, "train_loss": 3.7707, "val_loss": 3.9388, "lr": 0.00299597629831842, "tokens": 1228800, "seconds": 26.4}
+{"step": 200, "train_loss": 3.4654, "val_loss": 3.7413, "lr": 0.0029839291787184525, "tokens": 1638400, "seconds": 35.5}
+{"step": 250, "train_loss": 3.3202, "val_loss": 3.6599, "lr": 0.002963930454556236, "tokens": 2048000, "seconds": 44.7}
+{"step": 300, "train_loss": 3.1114, "val_loss": 3.6128, "lr": 0.002936099339017015, "tokens": 2457600, "seconds": 53.8}
+{"step": 350, "train_loss": 3.0724, "val_loss": 3.5521, "lr": 0.0029006017344806365, "tokens": 2867200, "seconds": 63.0}
+{"step": 400, "train_loss": 3.1065, "val_loss": 3.5642, "lr": 0.002857649243570899, "tokens": 3276800, "seconds": 72.6}
+{"step": 450, "train_loss": 2.9303, "val_loss": 3.5375, "lr": 0.0028074979077839534, "tokens": 3686400, "seconds": 82.1}
+{"step": 500, "train_loss": 2.9054, "val_loss": 3.5684, "lr": 0.0027504466812148212, "tokens": 4096000, "seconds": 91.3}
+{"step": 550, "train_loss": 2.9469, "val_loss": 3.5596, "lr": 0.002686835648480217, "tokens": 4505600, "seconds": 100.5}
+{"step": 600, "train_loss": 2.8803, "val_loss": 3.5602, "lr": 0.0026170439974607055, "tokens": 4915200, "seconds": 109.5}
+{"step": 650, "train_loss": 2.8578, "val_loss": 3.5743, "lr": 0.0025414877589467577, "tokens": 5324800, "seconds": 118.4}
+{"step": 700, "train_loss": 2.746, "val_loss": 3.59, "lr": 0.002460617326662762, "tokens": 5734400, "seconds": 127.7}
+{"step": 750, "train_loss": 2.7288, "val_loss": 3.5555, "lr": 0.002374914772452231, "tokens": 6144000, "seconds": 137.4}
+{"step": 800, "train_loss": 2.826, "val_loss": 3.5689, "lr": 0.002284890972628488, "tokens": 6553600, "seconds": 146.9}
+{"step": 850, "train_loss": 2.5896, "val_loss": 3.5805, "lr": 0.0021910825626207664, "tokens": 6963200, "seconds": 156.1}
+{"step": 900, "train_loss": 2.5907, "val_loss": 3.6044, "lr": 0.002094048738069206, "tokens": 7372800, "seconds": 165.7}
+{"step": 950, "train_loss": 2.6478, "val_loss": 3.6166, "lr": 0.001994367921437538, "tokens": 7782400, "seconds": 175.9}
+{"step": 1000, "train_loss": 2.5219, "val_loss": 3.6326, "lr": 0.001892634314013914, "tokens": 8192000, "seconds": 186.1}
+{"step": 1050, "train_loss": 2.5534, "val_loss": 3.652, "lr": 0.0017894543538535387, "tokens": 8601600, "seconds": 195.6}
+{"step": 1100, "train_loss": 2.4241, "val_loss": 3.6606, "lr": 0.001685443100777454, "tokens": 9011200, "seconds": 205.6}
+{"step": 1150, "train_loss": 2.441, "val_loss": 3.6905, "lr": 0.0015812205699766305, "tokens": 9420800, "seconds": 215.3}
+{"step": 1200, "train_loss": 2.472, "val_loss": 3.6916, "lr": 0.001477408036076907, "tokens": 9830400, "seconds": 224.7}
+{"step": 1250, "train_loss": 2.3958, "val_loss": 3.7131, "lr": 0.0013746243296963914, "tokens": 10240000, "seconds": 234.3}
+{"step": 1300, "train_loss": 2.3481, "val_loss": 3.7407, "lr": 0.0012734821485716787, "tokens": 10649600, "seconds": 243.7}
+{"step": 1350, "train_loss": 2.3479, "val_loss": 3.7559, "lr": 0.001174584405242428, "tokens": 11059200, "seconds": 252.8}
+{"step": 1400, "train_loss": 2.3419, "val_loss": 3.7657, "lr": 0.0010785206330658813, "tokens": 11468800, "seconds": 263.4}
+{"step": 1450, "train_loss": 2.3936, "val_loss": 3.7829, "lr": 0.0009858634719852187, "tokens": 11878400, "seconds": 273.6}
+{"step": 1500, "train_loss": 2.3478, "val_loss": 3.8092, "lr": 0.0008971652550002182, "tokens": 12288000, "seconds": 283.6}
+{"step": 1550, "train_loss": 2.2518, "val_loss": 3.8063, "lr": 0.0008129547156884142, "tokens": 12697600, "seconds": 293.6}
+{"step": 1600, "train_loss": 2.2505, "val_loss": 3.8325, "lr": 0.0007337338364033413, "tokens": 13107200, "seconds": 302.8}
+{"step": 1650, "train_loss": 2.3436, "val_loss": 3.8336, "lr": 0.0006599748559378811, "tokens": 13516800, "seconds": 312.8}
+{"step": 1700, "train_loss": 2.1846, "val_loss": 3.8457, "lr": 0.0005921174544901544, "tokens": 13926400, "seconds": 322.0}
+{"step": 1750, "train_loss": 2.3116, "val_loss": 3.8641, "lr": 0.0005305661327124757, "tokens": 14336000, "seconds": 331.5}
+{"step": 1800, "train_loss": 2.1979, "val_loss": 3.8688, "lr": 0.00047568780046697865, "tokens": 14745600, "seconds": 340.8}
+{"step": 1850, "train_loss": 2.1223, "val_loss": 3.8825, "lr": 0.0004278095896614242, "tokens": 15155200, "seconds": 350.0}
+{"step": 1900, "train_loss": 2.1262, "val_loss": 3.8803, "lr": 0.0003872169042029668, "tokens": 15564800, "seconds": 358.8}
+{"step": 1950, "train_loss": 2.181, "val_loss": 3.8948, "lr": 0.0003541517186941833, "tokens": 15974400, "seconds": 368.0}
+{"step": 2000, "train_loss": 2.1374, "val_loss": 3.9086, "lr": 0.00032881113601290074, "tokens": 16384000, "seconds": 377.3}
+{"step": 2050, "train_loss": 2.175, "val_loss": 3.9188, "lr": 0.00031134621237415174, "tokens": 16793600, "seconds": 386.5}
+{"step": 2100, "train_loss": 2.1561, "val_loss": 3.9233, "lr": 0.00030186105687810493, "tokens": 17203200, "seconds": 395.5}
+{"step": 2134, "train_loss": 2.0892, "val_loss": 3.9324, "lr": 0.00030000000000000003, "tokens": 17481728, "seconds": 401.8}
+done: 2134 steps, best val loss 3.5375, 403s
