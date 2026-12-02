@@ -1,0 +1,58 @@
+{
+  "name": "rhymer_v2",
+  "adapter": "rhymer_v2",
+  "time": "2026-12-02 01:29:11",
+  "seconds": 2.6,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.5176,
+    "meter_rate": 0.9206,
+    "syllable_dev": 1.053,
+    "distinct3": 0.9994,
+    "repeated_lines": 0.0,
+    "sound_variety": 0.4762,
+    "stop_rate": 1.0,
+    "avg_lines": 3.94,
+    "val_ppl": 38.019,
+    "quality": 0.9387
+  },
+  "samples": [
+    {
+      "prompt": "Boatswain:\n",
+      "text": "Being both arms, we shall have heard from me,\nWhen he would have wounded for this dull just,\nTo let me see, and he's govern thee,\nWhen he did not speak awake of bad subsired thee.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "Pedant:\n",
+      "text": "Mine eyes forbid, and we cannot come upon me.\nLet's see the vilet wipe offends thee,\nHath sound to watch aweling-time bold thee,\nAnd I will swear his power to see\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": "What sit upon my life, he's a word be so,\nUnless he had in the coldness of that sporting me,\nI will not be bless to-day, he did not he\nTheir through Edward's looks; and, in loved he!\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "BIANCA:\n",
+      "text": "And I, I seek your grace and give worn thee.\nAlas, is my pace forswornings me,\nAnd my exceptione to my brother's delivert me.\nSwear not, that I will have a cursed me to thee,\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "FERDINAND:\n",
+      "text": "And if he be found to-ray wooer we me.\nFor I will yield the blows to our play,\nWith the losss and come to let me have thee,\nHarped how we have heard delivers thee\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "CURTIS:\n",
+      "text": "And, if you draw not hence to be\nBy his own dewise. I amended, I'll swear\nAnd be the king's not soldier than he\nHe strangers the curion of the fiend\n",
+      "finish": "stop"
+    }
+  ]
+}
