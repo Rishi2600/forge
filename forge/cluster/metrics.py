@@ -6,8 +6,8 @@ version v3 over the last 20 seconds" or "online quality of v3's answers since
 this rollout stage began".
 
 Online quality reuses the Lab's verse analysis (forge/lab/poetry.py) and the
-offline score's weights, so offline evals and live gates judge models on the
-same terms.
+offline score's weights, minus stop_rate (see online_quality), so offline
+evals and live gates judge models on the same terms.
 """
 
 from __future__ import annotations
@@ -52,10 +52,13 @@ def percentile(xs: list[float], q: float) -> float | None:
 
 
 def online_quality(records: list[RequestRecord]) -> float | None:
-    """Quality of live answers: forge/lab/evals.quality_score on live text.
+    """Quality of live answers, built from the Lab's verse analysis.
 
-    Same verse analysis and weights as the offline score, with stop_rate
-    taken from how each answer finished.
+    Unlike the offline score, it leaves out stop_rate: live requests carry
+    each client's own max_tokens, so "didn't stop" mostly measures the
+    client's budget, not the model (a model that writes fuller speeches would
+    be punished for it). What remains: variety, meter and rhyme, weighted as
+    in forge/lab/evals.quality_score and renormalised to [0, 1].
     """
     done = [r for r in records if r.ok and r.text]
     if len(done) < 3:
@@ -66,8 +69,7 @@ def online_quality(records: list[RequestRecord]) -> float | None:
     rhyme *= min(1.0, (sum(s.sound_variety * s.lines for s in stats) / lines) / 0.6)
     distinct3 = sum(s.distinct3 for s in stats) / len(stats)
     meter = sum(s.meter_rate * s.lines for s in stats) / lines
-    stop = sum(r.finish_reason == "stop" for r in done) / len(done)
-    return 0.30 * distinct3 + 0.25 * stop + 0.25 * meter + 0.20 * rhyme
+    return (0.30 * distinct3 + 0.25 * meter + 0.20 * rhyme) / 0.75
 
 
 @dataclass
