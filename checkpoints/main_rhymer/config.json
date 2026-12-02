@@ -1,0 +1,48 @@
+{
+  "vocab_size": 1027,
+  "dim": 256,
+  "n_layers": 6,
+  "n_heads": 8,
+  "n_kv_heads": 2,
+  "ffn_hidden": 768,
+  "max_seq_len": 512,
+  "rope_theta": 10000.0,
+  "norm_eps": 1e-05,
+  "tie_embeddings": true,
+  "dropout": 0.2,
+  "_meta": {
+    "merged_from": "checkpoints/main",
+    "adapter": "checkpoints/adapters/rhymer",
+    "adapter_config": {
+      "name": "rhymer",
+      "rank": 16,
+      "alpha": 32.0,
+      "targets": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ],
+      "base_model": "checkpoints/main",
+      "trained_with": "grpo",
+      "reward_weights": {
+        "rhyme": 1.0,
+        "near_rhyme_credit": 0.3,
+        "meter": 0.3,
+        "distinct": 0.2,
+        "stop": 0.1,
+        "repeat_penalty": 0.5,
+        "short_penalty": 0.5,
+        "min_lines": 2,
+        "target_lines": 4,
+        "variety_rules": true,
+        "max_per_sound": 1,
+        "sound_repeat_penalty": 0.6
+      },
+      "step": 250
+    }
+  }
+}

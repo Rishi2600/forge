@@ -1,0 +1,58 @@
+{
+  "name": "main_rhymer",
+  "adapter": null,
+  "time": "2026-12-02 01:21:51",
+  "seconds": 2.3,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.0234,
+    "meter_rate": 0.9184,
+    "syllable_dev": 1.087,
+    "distinct3": 0.9994,
+    "repeated_lines": 0.0,
+    "sound_variety": 0.9643,
+    "stop_rate": 0.9792,
+    "avg_lines": 4.08,
+    "val_ppl": 29.96,
+    "quality": 0.7898
+  },
+  "samples": [
+    {
+      "prompt": "Boatswain:\n",
+      "text": "There is my brother's brother is my brother's son.\nThyself, I will in all attend him to me.\nAnd I will use; and, Edward will find me,\nWhen I am my lands are full of smell,\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "Pedant:\n",
+      "text": "The gods, my lords, my lords, I will reign my friend\nAnd calm our brother; and all returns him soundly.\nOnly for the death that are the truth,\nAnd thou perjustly walk to proceed the king\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": "What sits not you? O, sir, be my father!\nFor what silver thou coldly? King of the king,\nI should be the gallant of your company:\nThe last is come to-morrow when I do,\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "BIANCA:\n",
+      "text": "These name will stand for your lordship's name,\nAnd here is nought to pity for this fair mind.\nFor my heart's goodness did be swoot our enemies;\nAnd now the king is, that I will have accept\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "FERDINAND:\n",
+      "text": "Then in the great fresh hazards have it so?\nBut I can tell thee, as it is in all the moon\nHast thou lost forth to me in that sin,\nAnd thou deliver'st, Tybalt, not,\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "CURTIS:\n",
+      "text": "We will last in him, and they shall come to bear\nThe gates of the queen in this house: I live,\nUnless he is off with the courtier's uncle.\nThe sweet heart hath lost, I should not stay\n",
+      "finish": "stop"
+    }
+  ]
+}
