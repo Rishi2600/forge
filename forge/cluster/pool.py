@@ -136,6 +136,22 @@ class ReplicaPool:
         self.on_event({"type": "replica", "event": "spawn", "replica": rep.summary(), "reason": reason})
         return rep
 
+    def drain(self, rep: Replica, reason: str = "") -> None:
+        if rep.state not in ("starting", "ready"):
+            return
+        rep.state = "draining"
+        self.on_event({"type": "replica", "event": "draining", "replica": rep.summary(), "reason": reason})
+        asyncio.get_event_loop().create_task(self._finish_drain(rep))
+
+    async def _finish_drain(self, rep: Replica, max_wait: float = 60.0) -> None:
+        t0 = time.time()
+        while rep.inflight > 0 and time.time() - t0 < max_wait and rep.state == "draining":
+            await asyncio.sleep(0.2)
+        self._terminate(rep)
+        if rep.state == "draining":
+            rep.state = "stopped"
+            self.on_event({"type": "replica", "event": "stopped", "replica": rep.summary()})
+
     def kill(self, rep: Replica) -> None:
         """Chaos: SIGKILL with no warning. The health loop will notice."""
         if rep.proc and rep.proc.poll() is None:
@@ -149,6 +165,56 @@ class ReplicaPool:
                 rep.proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rep.proc.kill()
+
+    def mark_dead(self, rep: Replica, why: str) -> None:
+        if rep.state in ("dead", "stopped"):
+            return
+        rep.state = "dead"
+        self._terminate(rep)
+        self.on_event({"type": "replica", "event": "dead", "replica": rep.summary(), "reason": why})
+
+    async def health_loop(self, interval: float = 0.5) -> None:
+        while not self._closing:
+            await asyncio.gather(*(self._check(r) for r in list(self.replicas.values())
+                                   if r.state in ("starting", "ready", "draining")), return_exceptions=True)
+            # forget long-stopped replicas so the list stays readable
+            for rid, r in list(self.replicas.items()):
+                if r.state in ("stopped", "dead") and time.time() - (r.ready_at or r.started_at) > 120:
+                    del self.replicas[rid]
+            await asyncio.sleep(interval)
+
+    async def _check(self, rep: Replica) -> None:
+        if rep.proc is not None and rep.proc.poll() is not None:
+            if rep.state == "draining":
+                rep.state = "stopped"
+                self.on_event({"type": "replica", "event": "stopped", "replica": rep.summary()})
+            else:
+                self.mark_dead(rep, f"process exited with code {rep.proc.returncode}")
+            return
+        try:
+            r = await self._client.get(rep.url + "/api/state")
+            r.raise_for_status()
+            rep.engine = r.json()["live"]
+            rep.engine["kv_total"] = r.json()["engine"]["num_blocks"]
+            rep.health_failures = 0
+            if rep.state == "starting":
+                rep.state = "ready"
+                rep.ready_at = time.time()
+                self.on_event({"type": "replica", "event": "ready", "replica": rep.summary(),
+                               "startup_s": round(rep.ready_at - rep.started_at, 1)})
+        except Exception:
+            rep.health_failures += 1
+            limit = 120 if rep.state == "starting" else 4  # loading torch + model takes a few seconds
+            if rep.health_failures > limit:
+                self.mark_dead(rep, "stopped answering health checks")
+
+    async def set_faults(self, rep: Replica, latency_ms: float | None = None, error_rate: float | None = None) -> None:
+        body = {}
+        if latency_ms is not None:
+            body["fault_latency_ms"] = latency_ms
+        if error_rate is not None:
+            body["fault_error_rate"] = error_rate
+        await self._client.post(rep.url + "/api/config", json=body)
 
     async def shutdown(self) -> None:
         self._closing = True
