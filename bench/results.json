@@ -1,0 +1,149 @@
+{
+  "model_params": 4788224,
+  "draft_params": 508928,
+  "threads": 2,
+  "kv_cache": {
+    "naive_tok_s": 135.9906248488381,
+    "engine_tok_s": 422.2181996405381,
+    "speedup": 3.104759611994279,
+    "identical_output": true
+  },
+  "batching": [
+    {
+      "requests": 1,
+      "batched_tok_s": 430.5486989645204,
+      "sequential_tok_s": 418.849677920017,
+      "speedup": 1.02793131202249
+    },
+    {
+      "requests": 4,
+      "batched_tok_s": 1062.6776492959875,
+      "sequential_tok_s": 392.2948801726969,
+      "speedup": 2.708874632338239
+    },
+    {
+      "requests": 16,
+      "batched_tok_s": 1882.1239517355023,
+      "sequential_tok_s": 408.73217853064955,
+      "speedup": 4.604785359698241
+    },
+    {
+      "requests": 32,
+      "batched_tok_s": 2331.472452316166,
+      "sequential_tok_s": 398.8850949688204,
+      "speedup": 5.844972604199236
+    },
+    {
+      "requests": 64,
+      "batched_tok_s": 2612.629206051114,
+      "sequential_tok_s": 381.298875524661,
+      "speedup": 6.851919514465336
+    }
+  ],
+  "prefix_caching": {
+    "off": {
+      "seconds": 0.36634175500012134,
+      "mean_ttft_ms": 160.93863746667313,
+      "prompt_tokens_computed": 3941,
+      "hit_rate": 0.0
+    },
+    "on": {
+      "seconds": 0.11820799100041768,
+      "mean_ttft_ms": 14.84654446667264,
+      "prompt_tokens_computed": 341,
+      "hit_rate": 0.9134737376300431
+    },
+    "ttft_speedup": 10.8401411404483
+  },
+  "speculative": [
+    {
+      "temperature": 0.0,
+      "k": 0,
+      "tok_s": 426.2782809726169,
+      "speedup": 1.0,
+      "accept_rate": 0.0,
+      "tokens_per_pass": 1.0
+    },
+    {
+      "temperature": 0.0,
+      "k": 2,
+      "tok_s": 499.30605819894623,
+      "speedup": 1.1713147971313613,
+      "accept_rate": 0.532258064516129,
+      "tokens_per_pass": 2.048
+    },
+    {
+      "temperature": 0.0,
+      "k": 3,
+      "tok_s": 435.3124315372305,
+      "speedup": 1.0211930820026787,
+      "accept_rate": 0.3818860877684407,
+      "tokens_per_pass": 2.1333333333333333
+    },
+    {
+      "temperature": 0.0,
+      "k": 4,
+      "tok_s": 405.94344139414807,
+      "speedup": 0.9522967965150091,
+      "accept_rate": 0.32238805970149254,
+      "tokens_per_pass": 2.272189349112426
+    },
+    {
+      "temperature": 0.0,
+      "k": 6,
+      "tok_s": 346.58047953851883,
+      "speedup": 0.8130380903942472,
+      "accept_rate": 0.22289766970618036,
+      "tokens_per_pass": 2.3132530120481927
+    },
+    {
+      "temperature": 0.8,
+      "k": 0,
+      "tok_s": 427.73230467256906,
+      "speedup": 1.0,
+      "accept_rate": 0.0,
+      "tokens_per_pass": 1.0
+    },
+    {
+      "temperature": 0.8,
+      "k": 2,
+      "tok_s": 511.8916028580898,
+      "speedup": 1.196756937145407,
+      "accept_rate": 0.5712290502793296,
+      "tokens_per_pass": 2.1274238227146816
+    },
+    {
+      "temperature": 0.8,
+      "k": 3,
+      "tok_s": 458.03449326068613,
+      "speedup": 1.0708438157630238,
+      "accept_rate": 0.45194274028629855,
+      "tokens_per_pass": 2.3343465045592704
+    },
+    {
+      "temperature": 0.8,
+      "k": 4,
+      "tok_s": 429.75666147093096,
+      "speedup": 1.0047327657421423,
+      "accept_rate": 0.38366336633663367,
+      "tokens_per_pass": 2.5098039215686274
+    },
+    {
+      "temperature": 0.8,
+      "k": 6,
+      "tok_s": 316.9780155983542,
+      "speedup": 0.7410663448509045,
+      "accept_rate": 0.32251908396946566,
+      "tokens_per_pass": 2.8981132075471696
+    }
+  ],
+  "int8": {
+    "bytes_fp32": 19152896,
+    "bytes_int8": 5645312,
+    "compression": 3.3927081443859968,
+    "val_ppl_fp32": 25.303010940551758,
+    "val_ppl_int8": 25.300416946411133,
+    "fp32_tok_s": 449.85166141453084,
+    "int8_tok_s": 299.9174987879324
+  }
+}

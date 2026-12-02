@@ -2,7 +2,7 @@
 
   python bench/bench.py --model checkpoints/main --draft checkpoints/draft
 
-Writes bench/results.json. Numbers are from a 2-core CPU
+Writes bench/results.json and bench/results.md. Numbers are from a 2-core CPU
 and tiny models, where fixed per-step overhead (Python, small matmuls) is a
 big share of the cost. Trends are what matter; absolute numbers will look
 very different on a GPU with a real model.
@@ -169,7 +169,69 @@ def main():
 
     out = Path(args.out)
     (out / "results.json").write_text(json.dumps(R, indent=2))
-    print(f"wrote {out / 'results.json'}")
+    (out / "results.md").write_text(to_markdown(R))
+    print(f"wrote {out / 'results.md'}")
+
+
+def to_markdown(R) -> str:
+    k = R["kv_cache"]
+    lines = [
+        "# Forge benchmark results",
+        "",
+        f"Main model {R['model_params'] / 1e6:.1f}M params, draft {R['draft_params'] / 1e6:.2f}M params, "
+        f"{R['threads']} CPU threads. Tiny models on a CPU are dominated by fixed per-step overhead, "
+        "so read these as trends, not absolute numbers.",
+        "",
+        "## 1. KV cache (one request, greedy)",
+        "",
+        "| method | tokens/s |",
+        "|---|---|",
+        f"| naive: recompute the whole text for every new token | {k['naive_tok_s']:.1f} |",
+        f"| engine: paged KV cache | {k['engine_tok_s']:.1f} |",
+        "",
+        f"Speedup **{k['speedup']:.1f}x**, identical output: **{k['identical_output']}**.",
+        "",
+        "## 2. Continuous batching",
+        "",
+        "| concurrent requests | one-at-a-time tok/s | batched tok/s | speedup |",
+        "|---|---|---|---|",
+    ]
+    for r in R["batching"]:
+        lines.append(f"| {r['requests']} | {r['sequential_tok_s']:.0f} | {r['batched_tok_s']:.0f} | {r['speedup']:.1f}x |")
+    p = R["prefix_caching"]
+    lines += [
+        "",
+        "## 3. Prefix caching (15 requests sharing a 240-token preamble)",
+        "",
+        "| prefix caching | prompt tokens computed | mean time to first token | total time |",
+        "|---|---|---|---|",
+        f"| off | {p['off']['prompt_tokens_computed']} | {p['off']['mean_ttft_ms']:.0f} ms | {p['off']['seconds']:.2f} s |",
+        f"| on | {p['on']['prompt_tokens_computed']} | {p['on']['mean_ttft_ms']:.0f} ms | {p['on']['seconds']:.2f} s |",
+        "",
+        f"Time to first token improves **{p['ttft_speedup']:.1f}x**.",
+        "",
+        "## 4. Speculative decoding (one request)",
+        "",
+        "| temperature | draft tokens k | tokens/s | speedup (this CPU) | draft accepted | tokens per main-model pass |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in R["speculative"]:
+        lines.append(f"| {r['temperature']} | {r['k'] or 'off'} | {r['tok_s']:.1f} | {r['speedup']:.2f}x | "
+                     f"{r['accept_rate'] * 100:.0f}% | {r['tokens_per_pass']:.2f} |")
+    q = R["int8"]
+    lines += [
+        "",
+        "## 5. Int8 weight quantization",
+        "",
+        "| | weights | validation perplexity | tokens/s |",
+        "|---|---|---|---|",
+        f"| float32 | {q['bytes_fp32'] / 2**20:.1f} MB | {q['val_ppl_fp32']:.2f} | {q['fp32_tok_s']:.1f} |",
+        f"| int8 | {q['bytes_int8'] / 2**20:.1f} MB | {q['val_ppl_int8']:.2f} | {q['int8_tok_s']:.1f} |",
+        "",
+        f"**{q['compression']:.1f}x smaller** (the embedding/LM-head table stays float32).",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
