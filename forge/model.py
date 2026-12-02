@@ -35,6 +35,7 @@ class ModelConfig:
     rope_theta: float = 10000.0
     norm_eps: float = 1e-5
     tie_embeddings: bool = True
+    dropout: float = 0.0  # training only; inference runs in eval mode (no dropout)
 
     @property
     def head_dim(self) -> int:
@@ -137,10 +138,11 @@ class Block(nn.Module):
         self.self_attn = Attention(cfg, layer_idx)
         self.post_attention_layernorm = RMSNorm(cfg.dim, cfg.norm_eps)
         self.mlp = MLP(cfg)
+        self.drop = nn.Dropout(cfg.dropout)
 
     def forward(self, x, positions, rope):
-        x = x + self.self_attn(self.input_layernorm(x), positions, rope)
-        x = x + self.mlp(self.post_attention_layernorm(x))
+        x = x + self.drop(self.self_attn(self.input_layernorm(x), positions, rope))
+        x = x + self.drop(self.mlp(self.post_attention_layernorm(x)))
         return x
 
 
@@ -152,6 +154,7 @@ class Transformer(nn.Module):
         assert cfg.n_heads % cfg.n_kv_heads == 0
         self.cfg = cfg
         self.embed_tokens = nn.Embedding(cfg.vocab_size, cfg.dim)
+        self.embed_drop = nn.Dropout(cfg.dropout)
         self.layers = nn.ModuleList([Block(cfg, i) for i in range(cfg.n_layers)])
         self.norm = RMSNorm(cfg.dim, cfg.norm_eps)
         self.lm_head = nn.Linear(cfg.dim, cfg.vocab_size, bias=False)
@@ -183,7 +186,7 @@ class Transformer(nn.Module):
         """tokens [B, T] -> logits [B, T, V] (and the loss if targets are given)."""
         if positions is None:
             positions = torch.arange(tokens.shape[-1], device=tokens.device)
-        x = self.embed_tokens(tokens)
+        x = self.embed_drop(self.embed_tokens(tokens))
         for layer in self.layers:
             x = layer(x, positions, self.rope)
         x = self.norm(x)

@@ -58,6 +58,7 @@ def main():
     ap.add_argument("--eval-every", type=int, default=100)
     ap.add_argument("--eval-batches", type=int, default=20)
     ap.add_argument("--bf16", action="store_true", help="bf16 autocast (fast on AMX CPUs)")
+    ap.add_argument("--dropout", type=float, default=0.0, help="fights overfitting on small datasets")
     ap.add_argument("--seed", type=int, default=1337)
     args = ap.parse_args()
 
@@ -80,7 +81,7 @@ def main():
     train_ids, val_ids = split(ids)
     print(f"tokens: train={len(train_ids):,} val={len(val_ids):,}")
 
-    cfg = ModelConfig(vocab_size=tok.vocab_size, max_seq_len=512, **PRESETS[args.preset])
+    cfg = ModelConfig(vocab_size=tok.vocab_size, max_seq_len=512, dropout=args.dropout, **PRESETS[args.preset])
     model = Transformer(cfg)
     print(f"params: {model.num_params():,}  config: {cfg.to_dict()}")
 
