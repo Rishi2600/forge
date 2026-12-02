@@ -71,6 +71,7 @@ function onHello(st) {
   }
   $("spec-k").disabled = !st.draft;
   $("slowmo").value = st.runner.step_delay_ms; $("slowmo-v").textContent = `${Math.round(st.runner.step_delay_ms)}ms`;
+  setPaused(st.runner.paused);
   field.build(eng.num_blocks);
   updateSpecNote();
 }
@@ -116,6 +117,7 @@ function onEvent(e) {
       break;
     }
     case "step": onStep(e); break;
+    case "error": toast(e.message); break;
   }
   S.dirtyLanes = true;
 }
@@ -472,6 +474,84 @@ function renderTimeline() {
   });
   c.fillStyle = "#55555f"; c.textAlign = "left";
   c.fillText(`step ${S.lastStep ? S.lastStep.step : 0}`, pad.l, h - 3);
+}
+
+// ------------------------------------------------------------- controls
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { toast((await r.json()).detail || r.statusText); return null; }
+  return r.json();
+}
+$("btn-traffic").onclick = () => post("/api/load", { n: Number($("traffic-n").value), shared_prefix: $("traffic-shared").checked });
+$("spec-k").onchange = async () => {
+  const st = await post("/api/config", { spec_k: Number($("spec-k").value) });
+  if (st) S.state = st;
+  updateSpecNote();
+};
+$("slowmo").oninput = () => { $("slowmo-v").textContent = `${$("slowmo").value}ms`; };
+$("slowmo").onchange = () => post("/api/config", { step_delay_ms: Number($("slowmo").value) });
+function setPaused(p) { const b = $("btn-pause"); b.classList.toggle("on", p); b.textContent = p ? "Resume" : "Pause"; b.dataset.p = p ? "1" : ""; }
+$("btn-pause").onclick = async () => { const p = !$("btn-pause").dataset.p; await post("/api/config", { paused: p }); setPaused(p); };
+$("pg-temp").oninput = () => { $("pg-temp-v").textContent = Number($("pg-temp").value).toFixed(2); };
+
+// playground: stream from the real OpenAI-compatible endpoint
+$("pg-send").onclick = async () => {
+  const out = $("pg-out");
+  out.textContent = "";
+  const res = await fetch("/v1/completions", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: $("pg-prompt").value, max_tokens: 120, temperature: Number($("pg-temp").value), top_p: 0.95, stream: true }),
+  });
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 2);
+      if (!line.startsWith("data: ")) continue;
+      const data = line.slice(6);
+      if (data === "[DONE]") return;
+      const ch = JSON.parse(data).choices[0];
+      out.textContent += ch.text;
+      if (ch.finish_reason) out.textContent += `\n[${ch.finish_reason}]`;
+      out.scrollTop = out.scrollHeight;
+    }
+  }
+};
+
+// ------------------------------------------------------------- help
+const HELP = {
+  requests: `<h3>Requests</h3>Each card is one request (one person asking the model something). <b>prefill</b> = the engine is reading the prompt. <b>decode</b> = it is writing the answer one token at a time. <b>spec</b> = it is writing several tokens per step with speculative decoding. <b>preempted</b> = memory ran out, so this request gave its cache back and will be recomputed shortly. <b>cached N</b> = N prompt tokens were reused from other requests instead of recomputed.`,
+  kv: `<h3>KV cache (paged)</h3>While reading text, the model saves notes for every token (its <b>keys and values</b>) so it never has to re-read them. Those notes live here, in fixed-size <b>blocks</b> of ${"${bs}"} tokens, like pages in a notebook. A request takes blocks only as it grows, and its blocks don't have to sit next to each other. That is <b>paged attention</b> (the idea behind vLLM). <b>White/gold</b> blocks are shared: several requests start with the same text, so they point at the same notes. <b>Teal</b> blocks belong to finished requests but are kept around in case someone asks something with the same beginning.`,
+  metrics: `<h3>Live numbers</h3><b>Generated tokens/s</b> is the throughput across all requests. <b>Running</b> requests are in the current batch, <b>waiting</b> ones are queued for memory or budget. <b>Step time</b> is how long one forward pass took. <b>Preemptions</b> count how often the scheduler had to pause a request to free memory.`,
+  spec: `<h3>Speculative decoding</h3>A tiny, fast <b>draft model</b> guesses the next few tokens. The big model then checks all those guesses <b>in a single pass</b>, which costs about the same as producing one token. Every correct guess is a free token. A wrong guess is thrown away and replaced by the big model's own pick, so the output is exactly what the big model alone would produce, just faster when the draft guesses well.`,
+  prefix: `<h3>Prefix caching</h3>Many requests start with the same text (a system prompt, a shared document). The engine fingerprints every full block of notes; when a new request begins with the same tokens, it reuses those blocks instead of computing them again. Try <b>Send traffic</b> with <b>shared prefix</b> on.`,
+  timeline: `<h3>Batch timeline</h3>Each thin column is one engine step (one pass through the model). The coloured slices show which requests were in that step and how many tokens each fed in. Hatched slices are prompts being read (prefill), solid slices are answers being written (decode). Notice that new requests join and finished ones leave <b>between any two steps</b>: that is <b>continuous batching</b>. The dashed line is the token budget per step.`,
+};
+let helpOpen = null;
+document.querySelectorAll(".help").forEach((b) => {
+  b.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const key = b.dataset.help, pop = $("help-pop");
+    document.querySelectorAll(".help").forEach((x) => x.classList.remove("on"));
+    if (helpOpen === key) { pop.style.display = "none"; helpOpen = null; return; }
+    helpOpen = key; b.classList.add("on");
+    pop.innerHTML = HELP[key].replace("${bs}", S.state?.engine.block_size ?? 16);
+    pop.style.display = "block";
+    const r = b.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - 380, Math.max(10, r.left - 170));
+    const top = r.bottom + 8 + 260 > window.innerHeight ? r.top - pop.offsetHeight - 8 : r.bottom + 8;
+    pop.style.left = left + "px"; pop.style.top = top + "px";
+  });
+});
+document.addEventListener("click", () => { $("help-pop").style.display = "none"; helpOpen = null; document.querySelectorAll(".help").forEach((x) => x.classList.remove("on")); });
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), 4000);
 }
 
 // ------------------------------------------------------------- loop
