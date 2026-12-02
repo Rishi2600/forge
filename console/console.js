@@ -72,6 +72,7 @@ function onHello(st) {
   $("spec-k").disabled = !st.draft;
   $("slowmo").value = st.runner.step_delay_ms; $("slowmo-v").textContent = `${Math.round(st.runner.step_delay_ms)}ms`;
   field.build(eng.num_blocks);
+  updateSpecNote();
 }
 
 function getReq(id) {
@@ -394,10 +395,92 @@ function spark(cv, data, color) {
   c.fillStyle = g; c.shadowBlur = 0; c.fill();
 }
 
+let lastSpecDraw = 0;
+function renderSpec() {
+  // throttled to ~2.5 updates/s: spec events arrive far faster than anyone can read
+  const log = $("spec-log");
+  if (!S.spec.length) {
+    if (!log.dataset.init) { log.dataset.init = "1"; log.innerHTML = `<div class="empty">Turn on speculative decoding and send traffic to see draft guesses being checked.</div>`; }
+    return;
+  }
+  const now = performance.now();
+  if (!S.specQueue.length || now - lastSpecDraw < 400) return;
+  lastSpecDraw = now;
+  S.specQueue.length = 0;
+  log.innerHTML = S.spec.map((e) => {
+    const chips = e.proposed.map((t, i) => `<span class="tk ${i < e.accepted ? "ok" : "no"}">${esc(vis(t))}</span>`).join("");
+    return `<div class="spec-row" style="--c:${reqColor(e.id)}"><span class="who">#${e.id}</span>${chips}<span class="tk fin">${esc(vis(e.final))}</span></div>`;
+  }).join("");
+}
+function vis(t) { return t === "<|eos|>" ? "END" : t.replace(/\n/g, "\\n"); }
+function updateSpecNote() {
+  const k = Number($("spec-k").value);
+  $("spec-note").textContent = !S.state?.draft
+    ? "No draft model loaded (start the server with --draft)."
+    : k ? `A ${S.state.draft.n_layers}-layer draft model guesses ${k} tokens ahead; the main model checks every guess in one pass. Green = accepted, red = rejected, dashed = the main model's own token.`
+        : "Off. Each step generates exactly one token per request.";
+}
+
+// ------------------------------------------------------------ timeline
+function renderTimeline() {
+  const cv = $("timeline");
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const c = cv.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  const pad = { l: 40, r: 10, t: 6, b: 16 };
+  const cap = S.state?.engine.max_batched_tokens || 256;
+  const H = h - pad.t - pad.b, W = w - pad.l - pad.r;
+  // sqrt scale so 1-token decode slices stay visible next to 200-token prefills
+  const ys = (v) => (Math.sqrt(v) / Math.sqrt(cap)) * H;
+  c.font = "10px ui-monospace, monospace"; c.fillStyle = "#55555f"; c.textAlign = "right";
+  for (const v of [1, 16, 64, cap]) {
+    const y = pad.t + H - ys(v);
+    c.fillText(String(v), pad.l - 6, y + 3);
+    c.strokeStyle = v === cap ? "rgba(255,122,47,.35)" : "rgba(255,255,255,.05)";
+    c.setLineDash(v === cap ? [4, 4] : []);
+    c.beginPath(); c.moveTo(pad.l, y); c.lineTo(w - pad.r, y); c.stroke();
+  }
+  c.setLineDash([]);
+  c.save(); c.translate(10, pad.t + H / 2); c.rotate(-Math.PI / 2); c.textAlign = "center"; c.fillText("tokens / step", 0, 0); c.restore();
+  const colW = W / MAX_TIMELINE;
+  const startX = pad.l + W - S.timeline.length * colW;
+  S.timeline.forEach((st, i) => {
+    const x = startX + i * colW;
+    let acc = 0;
+    for (const b of st.batch) {
+      const n = b.n + b.la;
+      const y0 = pad.t + H - ys(acc), y1 = pad.t + H - ys(acc + n);
+      const col = reqColor(b.id);
+      if (b.phase === "prefill") {
+        c.fillStyle = col; c.globalAlpha = 0.35; c.fillRect(x, y1, colW - 1, y0 - y1);
+        c.globalAlpha = 0.9; c.strokeStyle = col; c.lineWidth = 1;
+        c.save(); c.beginPath(); c.rect(x, y1, colW - 1, y0 - y1); c.clip();
+        for (let k = -20; k < y0 - y1 + 20; k += 4) { c.beginPath(); c.moveTo(x, y1 + k); c.lineTo(x + colW, y1 + k - colW); c.stroke(); }
+        c.restore();
+      } else {
+        c.globalAlpha = 0.95; c.fillStyle = col;
+        const yr = pad.t + H - ys(acc + b.n);
+        c.fillRect(x, yr, colW - 1, y0 - yr);
+        if (b.la) { c.globalAlpha = 0.45; c.fillRect(x, y1, colW - 1, yr - y1); }
+      }
+      acc += n;
+    }
+    c.globalAlpha = 1;
+  });
+  c.fillStyle = "#55555f"; c.textAlign = "left";
+  c.fillText(`step ${S.lastStep ? S.lastStep.step : 0}`, pad.l, h - 3);
+}
+
 // ------------------------------------------------------------- loop
 setInterval(() => {
   if (S.dirtyLanes) { S.dirtyLanes = false; renderLanes(); }
   if (S.metricsDirty) { S.metricsDirty = false; renderMetrics(); }
+  renderSpec();
 }, 100);
+(function tl() { renderTimeline(); requestAnimationFrame(tl); })();
 renderLanes();
+renderSpec();
 connect();
