@@ -116,7 +116,7 @@ class Scheduler:
         while self.waiting and budget > 0 and not out.preempted and len(self.running) < self.max_num_seqs:
             seq = self.waiting[0]
             if seq.num_computed == 0 and not seq.block_table:
-                hits, n_cached = self.bm.match_prefix(seq.seq_id, seq.tokens)
+                hits, n_cached = self.bm.match_prefix(seq.seq_id, seq.tokens, seq.adapter)
                 seq.block_table.extend(hits)
                 seq.num_computed = n_cached
                 seq.num_registered = len(hits)

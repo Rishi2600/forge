@@ -395,7 +395,7 @@ class LLMEngine:
     def _register(self, seq: Sequence) -> None:
         """Fingerprint newly completed blocks so other requests can reuse them."""
         seq.num_registered = self.bm.register_full_blocks(
-            seq.block_table, seq.tokens, seq.num_computed, seq.num_registered)
+            seq.block_table, seq.tokens, seq.num_computed, seq.num_registered, seq.adapter)
 
     def _append(self, seq: Sequence, toks: list[tuple[int, float]]) -> list[int]:
         """Append tokens one by one, stopping early if the sequence finishes."""

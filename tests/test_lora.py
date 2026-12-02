@@ -1,4 +1,5 @@
-"""LoRA adapters: a fresh adapter is a no-op, and multi-LoRA batches are exact."""
+"""LoRA adapters: training touches only the adapter, multi-LoRA batches are exact,
+and the prefix cache never mixes K/V computed under different adapters."""
 
 import pytest
 import torch
@@ -71,6 +72,25 @@ def test_multi_lora_batch_matches_reference(spec):
         eng.step()
     for p, a, s in zip(ps, adapters, seqs):
         assert s.output_ids == ref(model, p, a), f"adapter {a} mismatch"
+
+
+def test_prefix_cache_is_isolated_per_adapter():
+    model = model_with_adapters()
+    eng = LLMEngine(model, FakeTokenizer(64), EngineConfig(num_blocks=64, block_size=4))
+    register(eng, ["a", "b"])
+    p = list(range(1, 30))
+    base = eng.generate([p], GREEDY)[0]
+    sa = eng.add_request(p, GREEDY, adapter="a")
+    while eng.has_work():
+        eng.step()
+    sa2 = eng.add_request(p, GREEDY, adapter="a")
+    while eng.has_work():
+        eng.step()
+    assert base.output_ids == ref(model, p, None)
+    assert sa.output_ids == ref(model, p, "a")
+    assert sa.cached_tokens == 0, "adapter request must not reuse base-model KV blocks"
+    assert sa2.cached_tokens > 0, "same adapter + same prompt should hit the cache"
+    assert sa2.output_ids == sa.output_ids
 
 
 def test_unknown_adapter_rejected():

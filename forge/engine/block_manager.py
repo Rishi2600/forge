@@ -63,10 +63,11 @@ class BlockManager:
     def chain_hash(prev_hash: int | None, tokens: tuple[int, ...]) -> int:
         return hash((prev_hash, tokens))
 
-    def block_hashes(self, tokens: list[int], n_full_blocks: int) -> list[int]:
-        """Chained fingerprints: each block's hash also covers every block before it."""
+    def block_hashes(self, tokens: list[int], n_full_blocks: int, salt: str | None = None) -> list[int]:
+        """Chained fingerprints. `salt` (the LoRA adapter name) starts the chain,
+        because the same tokens produce different K/V under a different adapter."""
         bs = self.block_size
-        out, prev = [], None
+        out, prev = [], (hash(("adapter", salt)) if salt else None)
         for b in range(n_full_blocks):
             prev = self.chain_hash(prev, tuple(tokens[b * bs : (b + 1) * bs]))
             out.append(prev)
@@ -100,7 +101,7 @@ class BlockManager:
     def can_allocate(self, n_blocks: int, reserve: int = 0) -> bool:
         return self.num_free - reserve >= n_blocks
 
-    def match_prefix(self, seq_id: int, tokens: list[int]) -> tuple[list[int], int]:
+    def match_prefix(self, seq_id: int, tokens: list[int], salt: str | None = None) -> tuple[list[int], int]:
         """Find cached blocks for the start of `tokens`. Returns (block_ids, n_tokens).
 
         Always leaves at least one token uncomputed: the model must run on the
@@ -110,7 +111,7 @@ class BlockManager:
             return [], 0
         max_blocks = (len(tokens) - 1) // self.block_size
         hits: list[int] = []
-        for h in self.block_hashes(tokens, max_blocks):
+        for h in self.block_hashes(tokens, max_blocks, salt):
             bid = self.hash_to_block.get(h)
             if bid is None:
                 break
@@ -134,14 +135,14 @@ class BlockManager:
             block_table.append(blk.block_id)
 
     def register_full_blocks(self, block_table: list[int], tokens: list[int],
-                             n_computed: int, n_registered: int) -> int:
+                             n_computed: int, n_registered: int, salt: str | None = None) -> int:
         """Fingerprint blocks that just became full. Returns the new registered count."""
         if not self.enable_prefix_caching:
             return n_registered
         n_full = n_computed // self.block_size
         if n_full <= n_registered:
             return n_registered
-        hashes = self.block_hashes(tokens, n_full)
+        hashes = self.block_hashes(tokens, n_full, salt)
         for b in range(n_registered, n_full):
             blk = self.blocks[block_table[b]]
             h = hashes[b]
