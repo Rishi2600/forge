@@ -35,6 +35,8 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--data", default="data/tinyshakespeare.txt", help="source of demo prompts")
+    ap.add_argument("--adapters-dir", default=None, help="load every LoRA adapter in this folder")
+    ap.add_argument("--adapter", action="append", default=[], help="load one LoRA adapter (repeatable)")
     ap.add_argument("--model-name", default="forge-shakespeare")
     args = ap.parse_args()
 
@@ -53,6 +55,13 @@ def main():
                        enable_prefix_caching=not args.no_prefix_caching,
                        spec_k=args.spec_k if draft is not None else 0)
     engine = LLMEngine(model, tok, cfg, draft_model=draft)
+    adapter_dirs = list(args.adapter)
+    if args.adapters_dir:
+        from pathlib import Path
+
+        adapter_dirs += sorted(str(p.parent) for p in Path(args.adapters_dir).glob("*/adapter_config.json"))
+    for d in adapter_dirs:
+        print(f"loaded adapter {engine.load_adapter(d)!r} from {d}")
 
     demo = []
     try:

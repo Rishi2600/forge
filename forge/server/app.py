@@ -116,6 +116,16 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
     app = FastAPI(title="Forge", version="0.1.0", lifespan=lifespan)
     app.state.runner = runner
 
+    def resolve_adapter(model_field: str | None) -> str | None:
+        """'forge-shakespeare' -> base model; 'forge-shakespeare:tempest' or 'tempest' -> adapter."""
+        if not model_field or model_field == model_name:
+            return None
+        name = model_field.split(":", 1)[1] if ":" in model_field else model_field
+        if name in engine.adapters:
+            return name
+        raise HTTPException(404, f"model {model_field!r} not found; available: "
+                                 f"{[model_name] + [f'{model_name}:{a}' for a in sorted(engine.adapters)]}")
+
     demo_prompts = demo_prompts or ["ROMEO:\n", "JULIET:\n", "First Citizen:\n", "KING RICHARD III:\n"]
 
     # -- helpers ---------------------------------------------------------
@@ -170,8 +180,10 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
     # -- OpenAI-compatible API -------------------------------------------
     @app.get("/v1/models")
     async def models():
-        return {"object": "list", "data": [{"id": model_name, "object": "model", "owned_by": "forge",
-                                             "created": int(time.time())}]}
+        ids = [model_name] + [f"{model_name}:{a}" for a in sorted(engine.adapters)]
+        return {"object": "list", "data": [{"id": i, "object": "model", "owned_by": "forge",
+                                             "created": int(time.time()), "parent": model_name if ":" in i else None}
+                                            for i in ids]}
 
     @app.post("/v1/completions")
     async def completions(body: CompletionRequest, request: Request):
@@ -180,9 +192,10 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
             raise HTTPException(400, "streaming supports a single prompt")
         created = int(time.time())
         base_id = f"cmpl-{uuid.uuid4().hex[:24]}"
+        adapter = resolve_adapter(body.model)
         if body.stream:
             rid = base_id
-            q = runner.submit(prompts[0], make_params(body), rid)
+            q = runner.submit(prompts[0], make_params(body), rid, adapter)
 
             def chunk(delta):
                 return {"id": base_id, "object": "text_completion", "created": created, "model": model_name,
@@ -195,7 +208,7 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
 
             return StreamingResponse(sse(q, request, rid, chunk, final), media_type="text/event-stream")
 
-        queues = [runner.submit(p, make_params(body), f"{base_id}-{i}") for i, p in enumerate(prompts)]
+        queues = [runner.submit(p, make_params(body), f"{base_id}-{i}", adapter) for i, p in enumerate(prompts)]
         results = await asyncio.gather(*(collect(q) for q in queues))
         choices, total = [], {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         for i, (seq, text) in enumerate(results):
@@ -211,7 +224,7 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
         prompt = chat_to_prompt(body.messages)
         created = int(time.time())
         rid = f"chatcmpl-{uuid.uuid4().hex[:24]}"
-        q = runner.submit(prompt, make_params(body), rid)
+        q = runner.submit(prompt, make_params(body), rid, resolve_adapter(body.model))
         if body.stream:
             first = {"sent": False}
 
@@ -241,6 +254,7 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
         gen_tps, proc_tps = e.metrics.throughput()
         return {
             "model": model_name,
+            "adapters": sorted(e.adapters),
             "model_config": e.model.cfg.to_dict(),
             "params": e.model.num_params(),
             "draft": e.draft.cfg.to_dict() if e.draft is not None else None,

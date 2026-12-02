@@ -31,6 +31,7 @@ class _Add:
     request_id: str
     out: asyncio.Queue
     loop: asyncio.AbstractEventLoop
+    adapter: str | None = None
 
 
 @dataclass
@@ -97,10 +98,10 @@ class EngineRunner:
         self.thread.join(timeout=5)
 
     # called from async handlers -------------------------------------------
-    def submit(self, prompt, params: SamplingParams, request_id: str) -> asyncio.Queue:
+    def submit(self, prompt, params: SamplingParams, request_id: str, adapter: str | None = None) -> asyncio.Queue:
         loop = asyncio.get_running_loop()
         out: asyncio.Queue = asyncio.Queue()
-        self.cmds.put(_Add(prompt, params, request_id, out, loop))
+        self.cmds.put(_Add(prompt, params, request_id, out, loop, adapter))
         self._wake.set()
         return out
 
@@ -121,7 +122,7 @@ class EngineRunner:
             except queue.Empty:
                 return
             if isinstance(cmd, _Add):
-                seq = self.engine.add_request(cmd.prompt, cmd.params, cmd.request_id)
+                seq = self.engine.add_request(cmd.prompt, cmd.params, cmd.request_id, adapter=cmd.adapter)
                 self.routes[seq.request_id] = (cmd.out, cmd.loop)
                 cmd.loop.call_soon_threadsafe(cmd.out.put_nowait, ("start", seq))
             elif isinstance(cmd, _Abort):
