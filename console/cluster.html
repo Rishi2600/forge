@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge Cluster - live</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23ff7a2f%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%226%22 fill=%22%2306070b%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/console.css">
+<link rel="stylesheet" href="/static/cluster.css">
+<script type="importmap">
+{ "imports": { "three": "/static/vendor/three.module.js", "three/addons/": "/static/vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="app" class="cluster">
+  <header id="top">
+    <div class="brand">
+      <div class="mark ring"><span></span></div>
+      <div>
+        <div class="wordmark">FORGE <em>CLUSTER</em></div>
+        <div class="sub">gateway <span id="conn" class="conn">connecting</span></div>
+      </div>
+    </div>
+    <div id="chips" class="chips"></div>
+    <div class="controls">
+      <div class="ctl-group">
+        <span class="lbl">traffic</span>
+        <div class="seg" id="traffic">
+          <button data-p="off">off</button><button data-p="steady">steady</button>
+          <button data-p="spike">spike</button><button data-p="ramp">ramp</button>
+        </div>
+      </div>
+      <div class="ctl-group">
+        <span class="lbl">deploy</span>
+        <select id="deploy-v" class="sel"></select>
+        <button id="btn-deploy" class="btn primary sm">Canary</button>
+        <button id="btn-rollback" class="btn ghost sm">Rollback</button>
+      </div>
+      <div class="ctl-group">
+        <button id="btn-kill" class="btn danger sm" title="SIGKILL the busiest replica">Kill replica</button>
+      </div>
+      <div class="ctl-group">
+        <span class="lbl">routing</span>
+        <select id="routing" class="sel"><option>prefix</option><option>least_loaded</option><option>round_robin</option></select>
+        <label class="chk"><input id="autoscale" type="checkbox" checked> autoscale</label>
+      </div>
+    </div>
+  </header>
+
+  <section id="left" class="panel">
+    <div class="panel-h"><h2>Replicas</h2><span id="rep-count" class="mono dim"></span><button class="help" data-help="replicas">?</button></div>
+    <div id="replicas" class="lanes"></div>
+  </section>
+
+  <section id="center" class="panel stage">
+    <canvas id="topo"></canvas>
+    <div id="labels"></div>
+    <div class="stage-overlay">
+      <div class="panel-h floating"><h2>Topology</h2><span class="mono dim">gateway core &middot; replicas &middot; live requests</span><button class="help" data-help="topology">?</button></div>
+      <div id="versions" class="vlegend"></div>
+    </div>
+    <div id="banner" class="banner"></div>
+  </section>
+
+  <section id="right" class="panel">
+    <div class="panel-h"><h2>Rollout</h2><span id="ro-state" class="mono dim"></span><button class="help" data-help="rollout">?</button></div>
+    <div class="ro">
+      <div id="ro-stages" class="ro-stages"></div>
+      <div id="ro-weights" class="ro-weights"></div>
+      <div id="ro-checks" class="ro-checks"></div>
+      <div id="ro-history" class="ro-history"></div>
+    </div>
+    <div class="panel-h sub"><h2>Autoscaler</h2><span id="as-signal" class="mono dim"></span><button class="help" data-help="autoscaler">?</button></div>
+    <canvas id="as-chart" class="as-chart"></canvas>
+    <div id="as-log" class="as-log"></div>
+  </section>
+
+  <section id="bottom" class="panel split">
+    <div class="half">
+      <div class="panel-h"><h2>Traffic</h2><span id="tr-sum" class="mono dim"></span><button class="help" data-help="traffic">?</button></div>
+      <canvas id="traffic-chart"></canvas>
+    </div>
+    <div class="half lab">
+      <div class="panel-h"><h2>Lab leaderboard</h2><span class="mono dim">offline evals gate every rollout</span><button class="help" data-help="lab">?</button></div>
+      <div id="leaderboard" class="board"></div>
+    </div>
+  </section>
+</div>
+<div id="help-pop" class="help-pop"></div>
+<div id="toast" class="toast"></div>
+<script type="module" src="/static/cluster.js"></script>
+</body>
+</html>
