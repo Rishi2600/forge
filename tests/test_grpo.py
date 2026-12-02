@@ -38,6 +38,18 @@ def test_repetition_is_punished():
     assert r(LOOP) < r(BLANK)
 
 
+def test_one_line_speeches_cannot_farm_fluency_points():
+    """GRPO really did this: collapse to one clean line to collect meter/stop/variety bonuses."""
+    one = "The morning sun doth rise upon the hill,\n"
+    four = ("The morning sun doth rise upon the hill,\nAnd all the valley lies in quiet sleep,\n"
+            "The shepherd wakes and counts his gentle flock,\nAnd sings a song of summer to the dawn.\n")
+    assert r(four) > r(one) + 0.3
+
+
+def test_single_line_gets_no_rhyme_credit():
+    assert reward("The morning sun doth rise upon the hill,\n", True, W)[1]["rhyme"] == 0.0
+
+
 def test_grpo_loop_runs_and_moves_only_the_adapter(tmp_path):
     from forge.tokenizer import Tokenizer
     from tests.conftest import make_model

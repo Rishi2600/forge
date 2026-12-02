@@ -57,6 +57,7 @@ class RewardWeights:
     repeat_penalty: float = 0.5  # exact repeated lines
     short_penalty: float = 0.5  # lines under 5 syllables ("me / thee / be" hacking)
     min_lines: int = 2  # rhyme only counts in speeches with at least this many lines
+    target_lines: int = 4  # fluency bonuses scale up to this many lines (stops one-line hacking)
 
 
 def stressed_vowel(word: str) -> str | None:
@@ -73,7 +74,7 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
     lines = verse_lines(text)
     n = len(lines)
     parts = {"lines": n, "rhyme": 0.0, "meter": 0.0, "distinct": 0.0, "stop": float(finished),
-             "repeat": 0.0, "short": 0.0}
+             "repeat": 0.0, "short": 0.0, "coverage": 0.0}
     if n == 0:
         return -0.5, parts
     ends = [last_word(l) for l in lines]
@@ -98,8 +99,13 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
     tri = list(zip(words, words[1:], words[2:]))
     parts["distinct"] = len(set(tri)) / len(tri) if tri else 0.0
     parts["repeat"] = (n - len({l.lower() for l in lines})) / n
+    # Fluency bonuses are scaled by how much verse was written: a one-line
+    # speech can't rhyme, and without this scaling GRPO learned to write
+    # single clean lines to farm meter/variety/stop points instead.
+    coverage = min(1.0, n / w.target_lines)
+    parts["coverage"] = coverage
     r = (w.rhyme * parts["rhyme"]
-         + w.meter * parts["meter"] + w.distinct * parts["distinct"] + w.stop * parts["stop"]
+         + coverage * (w.meter * parts["meter"] + w.distinct * parts["distinct"] + w.stop * parts["stop"])
          - w.repeat_penalty * parts["repeat"] - w.short_penalty * parts["short"])
     return r, parts
 
@@ -211,6 +217,7 @@ def train(model, tok, cfg: GRPOConfig, weights: RewardWeights, out_dir: str, dat
 
         mean = lambda k: round(statistics.mean(p[k] for p in parts), 4)  # noqa: E731
         entry = {"step": step, "reward": round(statistics.mean(rewards), 4), "rhyme": mean("rhyme"),
+                 "coverage": mean("coverage"),
                  "meter": mean("meter"), "short": mean("short"), "stop": mean("stop"), "lines": mean("lines"),
                  "kl": round(((kl * mask).sum() / mask.sum()).item(), 4), "seconds": round(time.time() - t0, 1)}
         history.append(entry)
