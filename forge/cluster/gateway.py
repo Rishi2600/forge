@@ -24,10 +24,14 @@ import json
 import time
 import uuid
 from collections import deque
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
+from ..server.app import ChatRequest, CompletionRequest, chat_to_prompt
 from .autoscaler import Autoscaler, ScalePolicy
 from .loadgen import LoadGenerator
 from .metrics import MetricsStore, RequestRecord
@@ -236,3 +240,115 @@ class Cluster:
                              "offline_quality": self.registry.offline_quality(v)}
                          for v, s in self.registry.versions.items()},
         }
+
+
+def create_cluster_app(cfg: ClusterConfig) -> FastAPI:
+    cluster = Cluster(cfg)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        await cluster.start()
+        yield
+        await cluster.stop()
+
+    app = FastAPI(title="Forge Cluster", lifespan=lifespan)
+    app.state.cluster = cluster
+    name = cfg.model_name
+
+    def sampling_of(body) -> dict:
+        s = {"temperature": body.temperature, "top_p": body.top_p, "top_k": body.top_k,
+             "max_tokens": body.max_tokens, "seed": body.seed, "stop": body.stop}
+        if getattr(body, "ignore_eos", False):
+            s["ignore_eos"] = True
+        return {k: v for k, v in s.items() if v is not None}
+
+    async def serve(prompt: str, body, kind: str, request: Request):
+        q: asyncio.Queue = asyncio.Queue()
+        task = asyncio.get_running_loop().create_task(
+            cluster.run_request(prompt, sampling_of(body), body.model if body.model not in (None, name) else None, q))
+        created = int(time.time())
+        cid = ("chatcmpl-" if kind == "chat" else "cmpl-") + uuid.uuid4().hex[:24]
+
+        def chunk(delta: str | None, finish: str | None = None, first=False) -> dict:
+            if kind == "chat":
+                d = {} if delta is None else {"content": delta}
+                if first:
+                    d["role"] = "assistant"
+                return {"id": cid, "object": "chat.completion.chunk", "created": created, "model": body.model or name,
+                        "choices": [{"index": 0, "delta": d, "finish_reason": finish}]}
+            return {"id": cid, "object": "text_completion", "created": created, "model": body.model or name,
+                    "choices": [{"index": 0, "text": delta or "", "finish_reason": finish, "logprobs": None}]}
+
+        def usage(info: dict) -> dict:
+            return {"prompt_tokens": info["prompt_tokens"], "completion_tokens": info["completion_tokens"],
+                    "total_tokens": info["prompt_tokens"] + info["completion_tokens"]}
+
+        if body.stream:
+            async def gen():
+                first = True
+                try:
+                    while True:
+                        item = await q.get()
+                        if item[0] == "delta":
+                            yield f"data: {json.dumps(chunk(item[1], first=first))}\n\n"
+                            first = False
+                        elif item[0] == "done":
+                            final = chunk(None, item[1]["finish_reason"])
+                            final["usage"] = usage(item[1])
+                            final["forge"] = {k: item[1][k] for k in ("replica", "version", "failovers")}
+                            yield f"data: {json.dumps(final)}\n\n"
+                            yield "data: [DONE]\n\n"
+                            return
+                        else:
+                            yield f"data: {json.dumps({'error': {'message': item[2], 'code': item[1]}})}\n\n"
+                            return
+                finally:
+                    task.cancel()
+
+            return StreamingResponse(gen(), media_type="text/event-stream")
+
+        text = []
+        while True:
+            item = await q.get()
+            if item[0] == "delta":
+                text.append(item[1])
+            elif item[0] == "done":
+                info = item[1]
+                break
+            else:
+                raise HTTPException(item[1], item[2])
+        full = "".join(text)
+        if kind == "chat":
+            choice = {"index": 0, "message": {"role": "assistant", "content": full}, "finish_reason": info["finish_reason"]}
+            obj = "chat.completion"
+        else:
+            choice = {"index": 0, "text": full, "finish_reason": info["finish_reason"], "logprobs": None}
+            obj = "text_completion"
+        return {"id": cid, "object": obj, "created": created, "model": body.model or name, "choices": [choice],
+                "usage": usage(info), "forge": {k: info[k] for k in ("replica", "version", "failovers")}}
+
+    # -- OpenAI-compatible API ---------------------------------------------
+    @app.get("/v1/models")
+    async def models():
+        ready = cluster.pool.ready(cluster.registry.stable)
+        if ready:
+            try:
+                r = await cluster.client.get(ready[0].url + "/v1/models")
+                return r.json()
+            except httpx.HTTPError:
+                pass
+        return {"object": "list", "data": [{"id": name, "object": "model", "owned_by": "forge"}]}
+
+    @app.post("/v1/completions")
+    async def completions(body: CompletionRequest, request: Request):
+        if isinstance(body.prompt, list):
+            if len(body.prompt) != 1:
+                raise HTTPException(400, "the gateway accepts one prompt per request")
+            body.prompt = body.prompt[0]
+        return await serve(body.prompt, body, "completion", request)
+
+    @app.post("/v1/chat/completions")
+    async def chat(body: ChatRequest, request: Request):
+        return await serve(chat_to_prompt(body.messages), body, "chat", request)
+
+    return app
