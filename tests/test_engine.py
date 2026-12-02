@@ -101,6 +101,18 @@ def test_seeded_sampling_is_reproducible():
     assert [s.output_ids for s in a] == [s.output_ids for s in b]
 
 
+def test_abort_frees_memory():
+    model = make_model()
+    eng = LLMEngine(model, FakeTokenizer(64), EngineConfig())
+    s = eng.add_request(prompts(1)[0], SamplingParams(max_tokens=100, temperature=0.0, ignore_eos=True))
+    eng.step()
+    eng.step()
+    assert eng.bm.num_used > 0
+    eng.abort(s.request_id)
+    assert eng.bm.num_used == 0 and s.finish_reason == "abort"
+    assert not eng.has_work()
+
+
 def test_request_longer_than_cache_is_capped_not_stuck():
     """A cache smaller than max_seq_len must cap length instead of preempting forever."""
     model = make_model()
@@ -108,3 +120,14 @@ def test_request_longer_than_cache_is_capped_not_stuck():
     s = eng.generate([[1, 2, 3]], SamplingParams(max_tokens=100, temperature=0.0, ignore_eos=True))[0]
     assert s.finish_reason == "length" and s.num_tokens == 16
     assert s.output_ids == naive(model, [1, 2, 3], 13)
+
+
+def test_abort_emits_finished_event():
+    model = make_model()
+    eng = LLMEngine(model, FakeTokenizer(64), EngineConfig())
+    events = []
+    eng.listeners.append(events.append)
+    s = eng.add_request([1, 2, 3], SamplingParams(max_tokens=50, ignore_eos=True))
+    eng.step()
+    eng.abort(s.request_id)
+    assert any(e["type"] == "finished" and e["reason"] == "abort" for e in events)
