@@ -1,0 +1,58 @@
+{
+  "name": "rhymer_v1",
+  "adapter": "rhymer_v1",
+  "time": "2026-12-02 01:29:07",
+  "seconds": 2.6,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.9171,
+    "meter_rate": 0.9016,
+    "syllable_dev": 1.238,
+    "distinct3": 0.9955,
+    "repeated_lines": 0.0,
+    "sound_variety": 0.2539,
+    "stop_rate": 1.0,
+    "avg_lines": 4.02,
+    "val_ppl": 60.103,
+    "quality": 0.8587
+  },
+  "samples": [
+    {
+      "prompt": "Boatswain:\n",
+      "text": "I'ldly, and the lasthood of his death be\nI captain to be a him. I see\nAnd I'll make it you and I see, if we have he\nIn the duke to your love for this blewing be\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "Pedant:\n",
+      "text": "he's my forteming are weary to go with thee\nThe sensitual roges; and all the fec of alleels me\nTo building wounds, who free be\nAlmel'd to the queen's sorrow, he\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": "What sits'stands, and the worst of heaven me\nI seek you, marry, for that we prove me\nFor 'take you, to kill your compethither be\nAtending more thans will make the idle'sting thee\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "BIANCA:\n",
+      "text": "And Jeome, thoughing oft thyself be\nIdo thee in such a paring to my me\nHerly my expression, be ready be\nAtaked with misday, and I see\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "FERDINAND:\n",
+      "text": "Andio, when freshall I see. I see\nNo, I'll prove thee for this witch be\nAt ashed, cools, I see\nTo have your great queen, my deephineful I see\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "CURTIS:\n",
+      "text": "IDeor, and his since I seek thee\nThat hast the kingdom oftanding me\nFor my cold me with the kings oftrove be\nAtaciles of the cuilty ofting thee\n",
+      "finish": "stop"
+    }
+  ]
+}

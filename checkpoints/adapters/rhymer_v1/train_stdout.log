@@ -1,0 +1,230 @@
+{"step": 1, "reward": 0.3001, "rhyme": 0.0237, "coverage": 0.7188, "meter": 0.6578, "short": 0.0976, "stop": 0.5833, "lines": 3.1875, "kl": 0.0039, "seconds": 5.4}
+{"step": 5, "reward": 0.3975, "rhyme": 0.0238, "coverage": 0.9089, "meter": 0.8031, "short": 0.0677, "stop": 0.1875, "lines": 4.2812, "kl": 0.0311, "seconds": 30.3}
+{"step": 10, "reward": 0.4136, "rhyme": 0.0258, "coverage": 0.974, "meter": 0.7753, "short": 0.0786, "stop": 0.0625, "lines": 4.7812, "kl": 0.0856, "seconds": 85.2}
+{"step": 15, "reward": 0.4744, "rhyme": 0.0453, "coverage": 0.9948, "meter": 0.8535, "short": 0.0517, "stop": 0.0208, "lines": 5.0729, "kl": 0.1383, "seconds": 155.2}
+{"step": 20, "reward": 0.4794, "rhyme": 0.0441, "coverage": 0.9974, "meter": 0.8646, "short": 0.0497, "stop": 0.0208, "lines": 5.125, "kl": 0.1485, "seconds": 182.5}
+{"step": 25, "reward": 0.4688, "rhyme": 0.0471, "coverage": 0.9896, "meter": 0.8328, "short": 0.0479, "stop": 0.0208, "lines": 5.0625, "kl": 0.1694, "seconds": 211.4}
+--- step 25 best sample (reward 0.75) ---
+RICHARD:
+Alas, we'll sway a manner with one;
+For it is too much far a priest of thee;
+And they that writness for a dearer troth,
+And not my value that must I me,
+For he is that willingly deal express.
+
+{"step": 30, "reward": 0.4394, "rhyme": 0.0294, "coverage": 0.9766, "meter": 0.8234, "short": 0.0521, "stop": 0.0312, "lines": 4.9583, "kl": 0.1925, "seconds": 305.2}
+{"step": 35, "reward": 0.4763, "rhyme": 0.0506, "coverage": 0.9922, "meter": 0.8566, "short": 0.0552, "stop": 0.0104, "lines": 5.1354, "kl": 0.1987, "seconds": 332.1}
+{"step": 40, "reward": 0.4577, "rhyme": 0.0317, "coverage": 0.9714, "meter": 0.8649, "short": 0.0476, "stop": 0.0625, "lines": 5.0312, "kl": 0.2242, "seconds": 358.3}
+{"step": 45, "reward": 0.494, "rhyme": 0.052, "coverage": 0.9948, "meter": 0.8684, "short": 0.0344, "stop": 0.0104, "lines": 5.0104, "kl": 0.2455, "seconds": 384.6}
+{"step": 50, "reward": 0.4588, "rhyme": 0.033, "coverage": 0.9792, "meter": 0.8377, "short": 0.0399, "stop": 0.0625, "lines": 4.9167, "kl": 0.2613, "seconds": 410.4}
+--- step 50 best sample (reward 0.84) ---
+BAGOT:
+Most hoar, good friend, at the point move me
+As the remquittying is now false great will
+A've no tongue-loving: but what I see,
+Stills he by, nor when I wonder thee
+'Tis just late dear'st
+{"step": 55, "reward": 0.4392, "rhyme": 0.036, "coverage": 0.9844, "meter": 0.8175, "short": 0.0674, "stop": 0.0312, "lines": 4.9479, "kl": 0.2566, "seconds": 436.9}
+{"step": 60, "reward": 0.4457, "rhyme": 0.0353, "coverage": 0.9635, "meter": 0.8388, "short": 0.0532, "stop": 0.0625, "lines": 5, "kl": 0.2962, "seconds": 462.7}
+{"step": 65, "reward": 0.5035, "rhyme": 0.0532, "coverage": 1.0, "meter": 0.8889, "short": 0.0326, "stop": 0.0, "lines": 5.1042, "kl": 0.2997, "seconds": 488.3}
+{"step": 70, "reward": 0.4897, "rhyme": 0.0477, "coverage": 0.9818, "meter": 0.8872, "short": 0.033, "stop": 0.0312, "lines": 4.9792, "kl": 0.3513, "seconds": 522.1}
+{"step": 75, "reward": 0.4873, "rhyme": 0.0511, "coverage": 0.9922, "meter": 0.8559, "short": 0.0358, "stop": 0.0208, "lines": 4.9792, "kl": 0.3571, "seconds": 547.9}
+--- step 75 best sample (reward 0.75) ---
+OXFORD:
+O grand me to death, if thou wilt pray thee,
+And wring thee to my soul. O till her be
+ York'd with thou art a mortal bluses themer.
+Under my ransom think of you die;
+And nument will I trust thee at the
+{"step": 80, "reward": 0.5, "rhyme": 0.0586, "coverage": 0.987, "meter": 0.8693, "short": 0.0337, "stop": 0.0521, "lines": 4.9792, "kl": 0.3481, "seconds": 573.2}
+{"step": 85, "reward": 0.4827, "rhyme": 0.0652, "coverage": 0.9844, "meter": 0.8205, "short": 0.0561, "stop": 0.0729, "lines": 4.9167, "kl": 0.3665, "seconds": 599.3}
+{"step": 90, "reward": 0.5649, "rhyme": 0.1253, "coverage": 0.9766, "meter": 0.8806, "short": 0.0351, "stop": 0.0729, "lines": 4.9062, "kl": 0.457, "seconds": 623.8}
+{"step": 95, "reward": 0.6451, "rhyme": 0.2063, "coverage": 0.987, "meter": 0.8653, "short": 0.0335, "stop": 0.0417, "lines": 4.9375, "kl": 0.5834, "seconds": 649.8}
+{"step": 100, "reward": 0.7346, "rhyme": 0.3047, "coverage": 0.9766, "meter": 0.8359, "short": 0.0347, "stop": 0.1042, "lines": 4.8854, "kl": 0.5941, "seconds": 675.8}
+--- step 100 best sample (reward 1.50) ---
+BAPTISTA:
+There is gall you pardon to me ask you from me.
+Might I turn since, that you shall be,
+To me to-night; what I'll bear thee to thee?
+And let me in the grim your grace he me:
+I here be morry this gone to thee.
+{"step": 105, "reward": 0.7738, "rhyme": 0.3716, "coverage": 0.9583, "meter": 0.7998, "short": 0.0424, "stop": 0.0833, "lines": 4.7604, "kl": 0.6428, "seconds": 701.2}
+{"step": 110, "reward": 0.878, "rhyme": 0.4719, "coverage": 0.9401, "meter": 0.8153, "short": 0.0392, "stop": 0.1667, "lines": 4.6458, "kl": 0.6468, "seconds": 725.8}
+{"step": 115, "reward": 0.8872, "rhyme": 0.4721, "coverage": 0.9714, "meter": 0.8139, "short": 0.0424, "stop": 0.0938, "lines": 4.8958, "kl": 0.7708, "seconds": 750.5}
+{"step": 120, "reward": 0.89, "rhyme": 0.4858, "coverage": 0.9557, "meter": 0.8092, "short": 0.0465, "stop": 0.1042, "lines": 4.7292, "kl": 0.7289, "seconds": 775.7}
+{"step": 125, "reward": 1.032, "rhyme": 0.6051, "coverage": 0.974, "meter": 0.8174, "short": 0.0347, "stop": 0.1354, "lines": 4.8438, "kl": 0.7928, "seconds": 801.1}
+--- step 125 best sample (reward 1.60) ---
+Musician:
+And make my son to yield on her be?
+I'll not have but water for that fature thee,
+And be but graced in thee in truthful thee,
+Was not be not the kingly to be?
+Dounts not another when he beggar me.
+
+{"step": 130, "reward": 0.9753, "rhyme": 0.5655, "coverage": 0.9479, "meter": 0.8047, "short": 0.0274, "stop": 0.1667, "lines": 4.6458, "kl": 0.8895, "seconds": 825.5}
+{"step": 135, "reward": 0.9681, "rhyme": 0.5621, "coverage": 0.9167, "meter": 0.817, "short": 0.0337, "stop": 0.2396, "lines": 4.4792, "kl": 0.8163, "seconds": 850.1}
+{"step": 140, "reward": 0.9433, "rhyme": 0.523, "coverage": 0.974, "meter": 0.7767, "short": 0.024, "stop": 0.1354, "lines": 4.7083, "kl": 0.8672, "seconds": 875.1}
+{"step": 145, "reward": 1.0243, "rhyme": 0.6159, "coverage": 0.9323, "meter": 0.7986, "short": 0.0375, "stop": 0.2604, "lines": 4.5104, "kl": 0.8452, "seconds": 899.4}
+{"step": 150, "reward": 0.9704, "rhyme": 0.553, "coverage": 0.901, "meter": 0.7943, "short": 0.0205, "stop": 0.3958, "lines": 4.1667, "kl": 0.8428, "seconds": 923.8}
+--- step 150 best sample (reward 1.60) ---
+Players:
+Let me but come you from nine and hang me be.
+You are you see your cousin brings for libert me
+For this bearing back on my brother's be be.
+Richard, no; in this nurse, I must be.
+
+{"step": 155, "reward": 1.0338, "rhyme": 0.6097, "coverage": 0.9688, "meter": 0.8255, "short": 0.0372, "stop": 0.1354, "lines": 4.7292, "kl": 0.7997, "seconds": 948.9}
+{"step": 160, "reward": 0.95, "rhyme": 0.5626, "coverage": 0.9453, "meter": 0.7464, "short": 0.0552, "stop": 0.2083, "lines": 4.5625, "kl": 0.8552, "seconds": 974.7}
+{"step": 165, "reward": 1.0585, "rhyme": 0.6299, "coverage": 0.9349, "meter": 0.7906, "short": 0.0309, "stop": 0.4062, "lines": 4.3021, "kl": 0.7929, "seconds": 1000.8}
+{"step": 170, "reward": 1.0589, "rhyme": 0.6407, "coverage": 0.8776, "meter": 0.8135, "short": 0.0247, "stop": 0.5417, "lines": 3.9167, "kl": 0.9138, "seconds": 1026.0}
+{"step": 175, "reward": 1.0822, "rhyme": 0.6819, "coverage": 0.888, "meter": 0.7302, "short": 0.0271, "stop": 0.5417, "lines": 3.9062, "kl": 0.9051, "seconds": 1051.0}
+--- step 175 best sample (reward 1.60) ---
+Tutor:
+No, never to another but to fet have me:
+Thanwell, I must beat this present on thee.
+Take how to-nay, I love us back wishing me
+The day shall opard the kingly go at thee.
+
+{"step": 180, "reward": 1.0587, "rhyme": 0.6516, "coverage": 0.8542, "meter": 0.7293, "short": 0.0146, "stop": 0.6875, "lines": 3.6354, "kl": 0.9639, "seconds": 1076.7}
+{"step": 185, "reward": 1.1024, "rhyme": 0.6589, "coverage": 0.9375, "meter": 0.7863, "short": 0.0297, "stop": 0.5521, "lines": 4.25, "kl": 0.9966, "seconds": 1110.9}
+{"step": 190, "reward": 1.1373, "rhyme": 0.6845, "coverage": 0.8776, "meter": 0.853, "short": 0.0262, "stop": 0.7917, "lines": 3.7708, "kl": 1.0735, "seconds": 1136.4}
+{"step": 195, "reward": 1.1974, "rhyme": 0.7726, "coverage": 0.9141, "meter": 0.7432, "short": 0.0222, "stop": 0.6042, "lines": 3.9479, "kl": 1.0452, "seconds": 1161.1}
+{"step": 200, "reward": 1.1812, "rhyme": 0.7487, "coverage": 0.8724, "meter": 0.7698, "short": 0.0115, "stop": 0.75, "lines": 3.625, "kl": 1.0296, "seconds": 1186.1}
+--- step 200 best sample (reward 1.60) ---
+EXETER:
+If what they the world's boots were, they be on me.
+And say he's a post to seender his living thee.
+Now so he'll make to be. I'll look me,
+For you poor accusation of sweet caughters be.
+
+{"step": 205, "reward": 1.2585, "rhyme": 0.8085, "coverage": 0.8776, "meter": 0.7743, "short": 0.0063, "stop": 0.8438, "lines": 3.5938, "kl": 1.0645, "seconds": 1211.2}
+{"step": 210, "reward": 1.243, "rhyme": 0.7775, "coverage": 0.9036, "meter": 0.8061, "short": 0.0156, "stop": 0.8438, "lines": 3.7812, "kl": 1.1378, "seconds": 1236.0}
+{"step": 215, "reward": 1.2317, "rhyme": 0.7648, "coverage": 0.9167, "meter": 0.8073, "short": 0.0125, "stop": 0.7708, "lines": 3.8333, "kl": 1.2424, "seconds": 1261.2}
+{"step": 220, "reward": 1.3271, "rhyme": 0.8139, "coverage": 0.9583, "meter": 0.8389, "short": 0.0076, "stop": 0.8854, "lines": 3.9792, "kl": 1.2785, "seconds": 1286.9}
+{"step": 225, "reward": 1.3572, "rhyme": 0.829, "coverage": 0.9766, "meter": 0.8339, "short": 0.0021, "stop": 0.9062, "lines": 3.9896, "kl": 1.1603, "seconds": 1312.6}
+--- step 225 best sample (reward 1.60) ---
+MENENIUS:
+The coriolate, one,-illy. we
+What will you have to me? I have, fast be
+To none of sweet peace, dable thous be
+Of that faith's infe than on the kings send me
+
+{"step": 230, "reward": 1.3446, "rhyme": 0.8359, "coverage": 0.9505, "meter": 0.8241, "short": 0.0042, "stop": 0.9062, "lines": 3.8438, "kl": 1.2083, "seconds": 1338.3}
+{"step": 235, "reward": 1.3064, "rhyme": 0.8184, "coverage": 0.9453, "meter": 0.7986, "short": 0.0094, "stop": 0.8438, "lines": 3.9167, "kl": 1.2205, "seconds": 1363.5}
+{"step": 240, "reward": 1.3294, "rhyme": 0.8186, "coverage": 0.9948, "meter": 0.7887, "short": 0.0021, "stop": 0.7812, "lines": 4.1146, "kl": 1.2456, "seconds": 1389.3}
+{"step": 245, "reward": 1.3807, "rhyme": 0.8576, "coverage": 0.9661, "meter": 0.8415, "short": 0.0021, "stop": 0.9062, "lines": 3.9375, "kl": 1.3314, "seconds": 1415.6}
+{"step": 250, "reward": 1.2659, "rhyme": 0.7714, "coverage": 0.9844, "meter": 0.795, "short": 0.0101, "stop": 0.6979, "lines": 4.1875, "kl": 1.3731, "seconds": 1441.2}
+--- step 250 best sample (reward 1.60) ---
+Second Musician:
+IIAEAAgors that gipe he begg'd you away thee
+To make some cler in hope. I see; I speak me
+And pithed on my fails to my me
+I never but my speech without string thee
+
+{
+  "rhyme_rate": 0.0,
+  "meter_rate": 0.5648,
+  "syllable_dev": 2.648,
+  "distinct3": 0.9783,
+  "repeated_lines": 0.0,
+  "end_variety": 1.0,
+  "stop_rate": 0.9167,
+  "avg_lines": 2.25,
+  "val_ppl": null,
+  "voice_ppl": 24.746,
+  "quality": 0.6639
+}
+
+sample (PROSPERO:):
+No, my lord.
+
+{
+  "rhyme_rate": 0.0,
+  "meter_rate": 0.8173,
+  "syllable_dev": 1.692,
+  "distinct3": 0.9792,
+  "repeated_lines": 0.0,
+  "end_variety": 0.9904,
+  "stop_rate": 0.9375,
+  "avg_lines": 2.17,
+  "val_ppl": null,
+  "voice_ppl": 23.543,
+  "quality": 0.7325
+}
+
+sample (PETRUCHIO:):
+I pray you, marry; I'll not say.
+
+{
+  "rhyme_rate": 0.0,
+  "meter_rate": 0.9,
+  "syllable_dev": 1.391,
+  "distinct3": 0.9792,
+  "repeated_lines": 0.0,
+  "end_variety": 0.9909,
+  "stop_rate": 0.9167,
+  "avg_lines": 2.29,
+  "val_ppl": null,
+  "voice_ppl": 11.676,
+  "quality": 0.7479
+}
+
+sample (GLOUCESTER:):
+I am my brother's womb thank'd as I befy.
+
+{
+  "rhyme_rate": 0.9171,
+  "meter_rate": 0.9016,
+  "syllable_dev": 1.238,
+  "distinct3": 0.9955,
+  "repeated_lines": 0.0,
+  "end_variety": 0.7047,
+  "stop_rate": 1.0,
+  "avg_lines": 4.02,
+  "val_ppl": null,
+  "quality": 0.9741
+}
+
+sample (Boatswain:):
+I'ldly, and the lasthood of his death be
+I captain to be a him. I see
+And I'll make it you and I see, if we have he
+In the duke to your love for this blewing be
+
+{"merged": "checkpoints/adapters/rhymer", "into": "checkpoints/main_rhymer"}
+{
+  "rhyme_rate": 0.9171,
+  "meter_rate": 0.9016,
+  "syllable_dev": 1.238,
+  "distinct3": 0.9955,
+  "repeated_lines": 0.0,
+  "end_variety": 0.7047,
+  "stop_rate": 1.0,
+  "avg_lines": 4.02,
+  "val_ppl": 60.103,
+  "quality": 0.9741
+}
+
+sample (Boatswain:):
+I'ldly, and the lasthood of his death be
+I captain to be a him. I see
+And I'll make it you and I see, if we have he
+In the duke to your love for this blewing be
+
+{
+  "rhyme_rate": 0.0,
+  "meter_rate": 0.7154,
+  "syllable_dev": 1.959,
+  "distinct3": 0.9792,
+  "repeated_lines": 0.0,
+  "end_variety": 0.9756,
+  "stop_rate": 0.8333,
+  "avg_lines": 2.56,
+  "val_ppl": 28.254,
+  "quality": 0.6809
+}
+
+sample (Boatswain:):
+There is the duke that will revolt.
+
+LAB_PIPELINE_DONE

@@ -1,0 +1,44 @@
+{
+  "name": "rhymer_v1",
+  "rank": 16,
+  "alpha": 32.0,
+  "targets": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "base_model": "checkpoints/main",
+  "trained_with": "grpo",
+  "grpo": {
+    "steps": 250,
+    "prompts_per_step": 8,
+    "group_size": 12,
+    "max_tokens": 72,
+    "temperature": 1.0,
+    "lr": 0.001,
+    "beta_kl": 0.04,
+    "clip": 0.2,
+    "inner_epochs": 2,
+    "rank": 16,
+    "alpha": 32.0,
+    "eval_every": 25,
+    "seed": 0
+  },
+  "reward_weights": {
+    "rhyme": 1.0,
+    "near_rhyme_credit": 0.3,
+    "meter": 0.3,
+    "distinct": 0.2,
+    "stop": 0.1,
+    "repeat_penalty": 0.5,
+    "short_penalty": 0.5,
+    "min_lines": 2,
+    "target_lines": 4
+  },
+  "step": 250,
+  "note": "GRPO v1: collapsed onto -ee rhymes, perplexity 25 -> 60. Kept as a cautionary example."
+}
