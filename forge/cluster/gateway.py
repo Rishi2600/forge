@@ -20,7 +20,9 @@ See docs/15-cluster.md.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
+import uuid
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -28,11 +30,11 @@ import httpx
 
 from .autoscaler import Autoscaler, ScalePolicy
 from .loadgen import LoadGenerator
-from .metrics import MetricsStore
+from .metrics import MetricsStore, RequestRecord
 from .pool import ReplicaPool
 from .registry import Registry
 from .rollout import GateRules, RolloutController
-from .router import Router
+from .router import Router, prefix_key
 
 
 @dataclass
@@ -48,6 +50,12 @@ class ClusterConfig:
     rules: GateRules = field(default_factory=GateRules)
     log_dir: str = "logs/replicas"
     model_name: str = "forge-shakespeare"
+
+
+class ReplicaError(Exception):
+    def __init__(self, msg: str, status: int | None = None):
+        super().__init__(msg)
+        self.status = status
 
 
 class Cluster:
@@ -106,6 +114,97 @@ class Cluster:
             except Exception as exc:  # the control loop must survive anything
                 self.emit({"type": "error", "message": f"control loop: {exc!r}"})
             await asyncio.sleep(0.5)
+
+    # -------------------------------------------------------------- proxy
+    async def run_request(self, prompt: str, sampling: dict, model_field: str | None, out: asyncio.Queue) -> None:
+        """Serve one request with failover. Puts ('delta', text) then ('done', info) on `out`."""
+        version = self.rollout.pick_version()
+        if model_field and not self.registry.versions.get(version, {}).get("adapters_dir"):
+            version = self.registry.stable  # adapter requests stay on versions that have adapters
+        rec = RequestRecord(t_start=time.time(), version=version, adapter=model_field)
+        self.metrics.add(rec)
+        rid = uuid.uuid4().hex[:8]
+        key = prefix_key(prompt)
+        max_tokens = sampling.get("max_tokens", 128)
+        text, tokens, finish, exclude = "", 0, None, set()
+        deadline = time.time() + 45
+        while True:
+            cands = self.pool.ready(version) or self.pool.ready(self.registry.stable) or self.pool.ready()
+            rep = self.router.choose(cands, key, exclude)
+            if rep is None:
+                if time.time() > deadline:
+                    rec.status, rec.t_end = "no_replica", time.time()
+                    await out.put(("error", 503, "no healthy replica available"))
+                    self.emit({"type": "req", "event": "end", "id": rid, "ok": False, "version": version})
+                    return
+                if exclude and not [r for r in cands if r.id not in exclude]:
+                    exclude.clear()  # every candidate failed once: let them try again
+                await asyncio.sleep(0.25)
+                continue
+            rec.replica, rec.version = rep.id, rep.version
+            if not text:
+                self.emit({"type": "req", "event": "start", "id": rid, "version": rep.version, "replica": rep.id})
+            body = {**sampling, "prompt": prompt + text, "max_tokens": max(1, max_tokens - tokens), "stream": True}
+            if model_field:
+                body["model"] = model_field
+            rep.inflight += 1
+            tokens_before = tokens  # (approximate) tokens produced by earlier, failed attempts
+            try:
+                usage = None
+                async with self.client.stream("POST", rep.url + "/v1/completions", json=body) as r:
+                    if r.status_code != 200:
+                        detail = (await r.aread()).decode(errors="replace")[:300]
+                        raise ReplicaError(f"HTTP {r.status_code}: {detail}", r.status_code)
+                    async for line in r.aiter_lines():
+                        if not line.startswith("data: "):
+                            continue
+                        data = line[6:]
+                        if data == "[DONE]":
+                            break
+                        chunk = json.loads(data)
+                        ch = chunk["choices"][0]
+                        if ch.get("text"):
+                            if rec.t_first is None:
+                                rec.t_first = time.time()
+                            text += ch["text"]
+                            tokens += 1
+                            await out.put(("delta", ch["text"]))
+                        if ch.get("finish_reason"):
+                            finish = ch["finish_reason"]
+                            usage = chunk.get("usage")
+                if finish is None:
+                    raise ReplicaError("stream ended before the answer finished")
+                rep.served += 1
+                rec.ok, rec.status, rec.finish_reason, rec.t_end = True, "ok", finish, time.time()
+                rec.text = text
+                # exact count from the replica that finished, plus what earlier attempts streamed
+                rec.tokens = tokens_before + (usage or {}).get("completion_tokens", tokens - tokens_before)
+                await out.put(("done", {"finish_reason": finish, "replica": rep.id, "version": rep.version,
+                                        "failovers": rec.failovers, "completion_tokens": rec.tokens,
+                                        "prompt_tokens": (usage or {}).get("prompt_tokens", 0)}))
+                self.emit({"type": "req", "event": "end", "id": rid, "ok": True, "version": rep.version,
+                           "replica": rep.id, "ttft_ms": round((rec.ttft or 0) * 1000), "failovers": rec.failovers})
+                return
+            except (httpx.HTTPError, ReplicaError, json.JSONDecodeError, KeyError) as exc:
+                status = getattr(exc, "status", None)
+                if status is not None and 400 <= status < 500:  # the request itself is bad: don't retry
+                    rec.status, rec.t_end = "client_error", time.time()
+                    await out.put(("error", status, str(exc)))
+                    return
+                rep.errors += 1
+                # record the failed attempt against the replica that failed
+                self.metrics.add(RequestRecord(t_start=rec.t_start, version=rep.version, replica=rep.id,
+                                               t_end=time.time(), ok=False, status="error"))
+                exclude.add(rep.id)
+                rec.failovers += 1
+                self.emit({"type": "failover", "id": rid, "from": rep.id, "version": rep.version,
+                           "why": str(exc)[:160], "chars_so_far": len(text)})
+                if rec.failovers > 4:
+                    rec.status, rec.t_end = "error", time.time()
+                    await out.put(("error", 502, f"gave up after {rec.failovers} failovers: {exc}"))
+                    return
+            finally:
+                rep.inflight -= 1
 
     # ------------------------------------------------------------ snapshot
     def snapshot(self, quality: bool = True) -> dict:
