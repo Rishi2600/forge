@@ -11,8 +11,10 @@ Policy (close to vLLM v1):
      allows ("chunked prefill"), so one huge prompt can't freeze everyone else.
   2. If a running sequence needs a new block and none are free, the NEWEST
      running sequence is preempted: it frees its blocks and goes back to the
-     front of the waiting queue. It is recomputed later.
-  3. Leftover budget admits WAITING sequences (first come, first served).
+     front of the waiting queue. It is recomputed later (prefix caching
+     often makes that recompute almost free).
+  3. Leftover budget admits WAITING sequences (first come, first served),
+     reusing any cached prefix blocks.
 
 New requests join the very next step after they arrive, and finished ones
 leave immediately: that is what makes the batching "continuous".
@@ -71,6 +73,7 @@ class Scheduler:
         self.running.remove(seq)
         self.bm.free(seq.seq_id, seq.block_table)
         seq.num_computed = 0
+        seq.num_registered = 0
         seq.status = Status.WAITING
         seq.num_preemptions += 1
         self.total_preemptions += 1
@@ -105,12 +108,24 @@ class Scheduler:
         # 2) admit waiting sequences (skip if we just had to preempt: memory is tight)
         while self.waiting and budget > 0 and not out.preempted and len(self.running) < self.max_num_seqs:
             seq = self.waiting[0]
+            if seq.num_computed == 0 and not seq.block_table:
+                hits, n_cached = self.bm.match_prefix(seq.seq_id, seq.tokens)
+                seq.block_table.extend(hits)
+                seq.num_computed = n_cached
+                seq.num_registered = len(hits)
+                if seq.num_preemptions == 0:
+                    seq.cached_tokens = n_cached
             n_new = min(seq.num_tokens - seq.num_computed, budget)
             need = self.bm.blocks_needed(seq.block_table, seq.num_computed + n_new)
             # keep a little headroom so admitted sequences can grow a bit
             reserve = max(1, len(self.running) // 4)
             if not self.bm.can_allocate(need, reserve=reserve if self.running else 0):
-                break  # not enough memory: try again next step
+                # not enough memory: undo prefix-cache references so those
+                # blocks stay evictable, and try again next step
+                self.bm.free(seq.seq_id, seq.block_table)
+                seq.num_computed = 0
+                seq.num_registered = 0
+                break
             self.waiting.popleft()
             self.bm.allocate(seq.seq_id, seq.block_table, seq.num_computed + n_new)
             seq.status = Status.RUNNING

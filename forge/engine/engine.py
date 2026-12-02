@@ -33,6 +33,7 @@ class EngineConfig:
     block_size: int = 16
     max_batched_tokens: int = 256
     max_num_seqs: int = 32
+    enable_prefix_caching: bool = True
 
 
 @dataclass
@@ -50,7 +51,7 @@ class LLMEngine:
         # a single request must always fit in the whole cache, or it could be
         # preempted forever; cap its length at the cache capacity
         self.max_model_len = min(model.cfg.max_seq_len, self.cfg.num_blocks * self.cfg.block_size)
-        self.bm = BlockManager(self.cfg.num_blocks, self.cfg.block_size)
+        self.bm = BlockManager(self.cfg.num_blocks, self.cfg.block_size, self.cfg.enable_prefix_caching)
         self.scheduler = Scheduler(self.bm, self.cfg.max_batched_tokens, self.cfg.max_num_seqs, self.max_model_len)
         dtype = next(model.parameters()).dtype
         self.cache = KVCache(model.cfg, self.cfg.num_blocks, self.cfg.block_size, dtype)
@@ -103,8 +104,10 @@ class LLMEngine:
             new_ids: list[int] = []
             if seq.seq_id not in sample_rows:
                 seq.num_computed += e.n_new  # mid-prompt chunk, nothing to sample yet
+                self._register(seq)
             else:
                 seq.num_computed += e.n_new
+                self._register(seq)  # before sampling: finishing frees the blocks
                 tok, lp = sample(logits_by_seq[seq.seq_id][-1], seq.params, seq.generator)
                 new_ids = self._append(seq, [(tok, lp)])
             if new_ids or seq.is_finished:
@@ -147,6 +150,11 @@ class LLMEngine:
             i += r
         return out
 
+    def _register(self, seq: Sequence) -> None:
+        """Fingerprint newly completed blocks so other requests can reuse them."""
+        seq.num_registered = self.bm.register_full_blocks(
+            seq.block_table, seq.tokens, seq.num_computed, seq.num_registered)
+
     def _append(self, seq: Sequence, toks: list[tuple[int, float]]) -> list[int]:
         """Append tokens one by one, stopping early if the sequence finishes."""
         added = []
@@ -173,3 +181,7 @@ class LLMEngine:
     def output_text(self, seq: Sequence) -> str:
         ids = [t for t in seq.output_ids if t != self.tok.eos_id]
         return self.tok.decode(ids)
+
+    def prefix_hit_rate(self) -> float:
+        q = self.bm.prefix_query_tokens
+        return self.bm.prefix_hit_tokens / q if q else 0.0

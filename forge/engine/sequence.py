@@ -51,9 +51,11 @@ class Sequence:
         self.params = params
         self.status = Status.WAITING
         self.num_computed = 0
+        self.num_registered = 0  # full blocks already fingerprinted
         self.block_table: list[int] = []
         self.finish_reason: str | None = None
         self.num_preemptions = 0
+        self.cached_tokens = 0  # prompt tokens served from prefix cache
         # timing
         self.arrival = time.perf_counter()
         self.first_token_time: float | None = None

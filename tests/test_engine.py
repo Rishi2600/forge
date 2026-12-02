@@ -2,7 +2,7 @@
 
 Each config stresses a different mechanism: plenty of memory, memory so tight
 that requests get preempted, a tiny token budget that forces chunked prefill,
-and odd block sizes.
+shared prompt prefixes for prefix caching, and odd block sizes.
 """
 
 import random
@@ -30,7 +30,8 @@ CONFIGS = {
     "tight_memory": EngineConfig(num_blocks=14, block_size=8, max_batched_tokens=128),
     "chunked_prefill": EngineConfig(num_blocks=128, block_size=16, max_batched_tokens=7),
     "block_size_1": EngineConfig(num_blocks=600, block_size=1, max_batched_tokens=64),
-    "block_size_5": EngineConfig(num_blocks=100, block_size=5, max_batched_tokens=33),
+    "block_size_5_no_prefix": EngineConfig(num_blocks=100, block_size=5, max_batched_tokens=33,
+                                           enable_prefix_caching=False),
 }
 
 
@@ -46,6 +47,19 @@ def test_engine_matches_naive(name):
     assert eng.bm.num_used == 0, "all blocks must be returned when idle"
     if name == "tight_memory":
         assert eng.scheduler.total_preemptions > 0, "tight config should force preemption"
+
+
+def test_prefix_cache_hits_and_correctness():
+    model = make_model()
+    eng = LLMEngine(model, FakeTokenizer(64), EngineConfig(num_blocks=64, block_size=4))
+    shared = list(range(1, 33))  # 32-token shared prefix = 8 full blocks
+    ps = [shared + [40 + i, 41 + i] for i in range(6)]
+    first = eng.generate([ps[0]], GREEDY)[0]
+    rest = eng.generate(ps[1:], GREEDY)
+    for p, s in zip(ps, [first] + rest):
+        assert s.output_ids == naive(model, p, 24)
+    assert all(s.cached_tokens == 32 for s in rest)
+    assert eng.prefix_hit_rate() > 0.5
 
 
 def test_staggered_arrivals():
