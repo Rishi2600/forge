@@ -58,6 +58,8 @@ class RewardWeights:
     short_penalty: float = 0.5  # lines under 5 syllables ("me / thee / be" hacking)
     min_lines: int = 2  # rhyme only counts in speeches with at least this many lines
     target_lines: int = 4  # fluency bonuses scale up to this many lines (stops one-line hacking)
+    variety_rules: bool = True  # no credit for repeated end words; cap credit per rhyme sound
+    max_per_sound: int = 1  # rhymed lines credited per rhyme sound in one speech (1 = one couplet)
 
 
 def stressed_vowel(word: str) -> str | None:
@@ -82,11 +84,23 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
     if n >= w.min_lines:
         score = 0.0
         real = [x >= 5 for x in sylls]  # rhymes between stub lines ("me / thee") earn nothing
+        seen_ends: set[str] = set()
+        sound_credit: dict[str, int] = {}
         for i in range(1, n):
+            seen_ends.add(normalise(ends[i - 1]))
             if not real[i]:
                 continue
+            # anti-collapse (GRPO v1 learned to end every line in "me"/"thee"):
+            # a repeated end word earns nothing, and each rhyme sound pays for
+            # at most `max_per_sound` lines per speech
+            if w.variety_rules and normalise(ends[i]) in seen_ends:
+                continue
             prev = [j for j in range(max(0, i - 2), i) if real[j]]
+            key = rhyme_key(ends[i])
             if any(rhymes(ends[i], ends[j]) for j in prev):
+                if w.variety_rules and sound_credit.get(key, 0) >= w.max_per_sound:
+                    continue
+                sound_credit[key] = sound_credit.get(key, 0) + 1
                 score += 1.0
             else:
                 v = stressed_vowel(ends[i])
@@ -119,7 +133,7 @@ class GRPOConfig:
     max_tokens: int = 72
     temperature: float = 1.0
     lr: float = 1e-3
-    beta_kl: float = 0.04  # pull towards the reference model (the base, adapter switched off)
+    beta_kl: float = 0.08  # pull towards the reference model (0.04 -> ppl 60 in v1)
     clip: float = 0.2
     inner_epochs: int = 2  # gradient passes per batch of rollouts (PPO-style reuse)
     rank: int = 16
@@ -242,7 +256,7 @@ def main():
     ap.add_argument("--group-size", type=int, default=12)
     ap.add_argument("--prompts-per-step", type=int, default=8)
     ap.add_argument("--lr", type=float, default=1e-3)
-    ap.add_argument("--beta-kl", type=float, default=0.04)
+    ap.add_argument("--beta-kl", type=float, default=0.08)
     ap.add_argument("--threads", type=int, default=0)
     args = ap.parse_args()
     if args.threads:

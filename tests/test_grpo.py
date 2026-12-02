@@ -69,3 +69,13 @@ def test_grpo_loop_runs_and_moves_only_the_adapter(tmp_path):
         assert torch.equal(after[k], v)
     moved = any(m.lora_B["rhymer"].abs().sum() > 0 for m in lora_modules(model).values())
     assert moved, "GRPO should have updated the adapter"
+
+
+def test_one_rhyme_family_collapse_is_capped():
+    """GRPO v1 really did this: end every line in "me" / "thee" to farm rhyme points."""
+    collapse = ("No, never to another but to have me,\nThan well, I must beat this present on thee,\n"
+                "Take how to-day, I love us back wishing me,\nThe day shall go the kingly way at thee.\n")
+    varied = ("The morning sun doth rise upon the hill,\nAnd all the valley lies in silence still,\n"
+              "The shepherd wakes to count his gentle sheep,\nAnd sings them softly back again to sleep.\n")
+    assert r(varied) > r(collapse) + 0.3
+    assert reward(collapse, True, W)[1]["rhyme"] <= 1 / 3 + 1e-9
