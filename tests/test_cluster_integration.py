@@ -7,6 +7,7 @@ Takes about a minute: each replica is a separate Python process.
 """
 
 import json
+import random
 import socket
 import threading
 import time
@@ -54,7 +55,11 @@ def cluster(tmp_path_factory):
     }}
     (d / "registry.json").write_text(json.dumps(registry))
     port = free_port()
-    cfg = ClusterConfig(port=port, registry=str(d / "registry.json"), base_port=free_port() + 1, num_blocks=64,
+    # replica ports stay below the OS's ephemeral range (Linux 32768+, macOS and
+    # Windows 49152+): ports up there are also handed to outgoing connections,
+    # which can take a replica's port in the seconds before the replica binds it
+    base_port = random.randrange(20000, 30000)
+    cfg = ClusterConfig(port=port, registry=str(d / "registry.json"), base_port=base_port, num_blocks=64,
                         autoscale=False, log_dir=str(d / "logs"),
                         policy=ScalePolicy(min_replicas=2, max_replicas=3),
                         rules=GateRules(stages=(0.5, 1.0), stage_s=2.0, min_requests=4, quality_drop=1.0,
