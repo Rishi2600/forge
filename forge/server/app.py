@@ -1,9 +1,15 @@
-"""OpenAI-compatible HTTP server.
+"""OpenAI-compatible HTTP server + live console backend.
 
 Endpoints
   GET  /v1/models
   POST /v1/completions        (stream or not)
   POST /v1/chat/completions   (stream or not)
+  GET  /metrics               Prometheus text format
+  GET  /api/state             engine config + live numbers (console boot)
+  POST /api/config            change speculation / slow motion / pause at runtime
+  POST /api/load              fire a burst of demo requests (console "traffic" button)
+  WS   /ws/events             live engine event stream for the console
+  GET  /                      the console itself
 
 Run:  python -m forge.server --model checkpoints/main --draft checkpoints/draft
 Then point any OpenAI client at http://localhost:8000/v1 (any API key works).
@@ -15,16 +21,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ..engine import LLMEngine, SamplingParams
 from .runner import EngineRunner
+
+CONSOLE_DIR = Path(__file__).resolve().parents[2] / "console"
 
 
 # ---------------------------------------------------------------- request bodies
@@ -58,6 +69,19 @@ class ChatRequest(BaseModel):
     stream: bool = False
 
 
+class ConfigUpdate(BaseModel):
+    spec_k: int | None = Field(None, ge=0, le=8)
+    step_delay_ms: float | None = Field(None, ge=0, le=2000)
+    paused: bool | None = None
+
+
+class LoadRequest(BaseModel):
+    n: int = Field(12, ge=1, le=200)
+    max_tokens: int = Field(96, ge=1, le=512)
+    shared_prefix: bool = True
+    temperature: float = 0.8
+
+
 def _stops(stop) -> list[str]:
     if stop is None:
         return []
@@ -79,7 +103,8 @@ def chat_to_prompt(messages: list[ChatMessage]) -> str:
 
 
 # ------------------------------------------------------------------------ app
-def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare") -> FastAPI:
+def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
+               demo_prompts: list[str] | None = None) -> FastAPI:
     runner = EngineRunner(engine)
 
     @asynccontextmanager
@@ -90,6 +115,8 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare") -> Fast
 
     app = FastAPI(title="Forge", version="0.1.0", lifespan=lifespan)
     app.state.runner = runner
+
+    demo_prompts = demo_prompts or ["ROMEO:\n", "JULIET:\n", "First Citizen:\n", "KING RICHARD III:\n"]
 
     # -- helpers ---------------------------------------------------------
     def make_params(body) -> SamplingParams:
@@ -207,5 +234,111 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare") -> Fast
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
                              "finish_reason": seq.finish_reason}],
                 "usage": usage(seq)}
+
+    # -- observability ---------------------------------------------------
+    def state() -> dict:
+        e = engine
+        gen_tps, proc_tps = e.metrics.throughput()
+        return {
+            "model": model_name,
+            "model_config": e.model.cfg.to_dict(),
+            "params": e.model.num_params(),
+            "draft": e.draft.cfg.to_dict() if e.draft is not None else None,
+            "engine": {"num_blocks": e.cfg.num_blocks, "block_size": e.cfg.block_size,
+                       "max_batched_tokens": e.cfg.max_batched_tokens, "max_num_seqs": e.cfg.max_num_seqs,
+                       "prefix_caching": e.cfg.enable_prefix_caching, "spec_k": e.cfg.spec_k,
+                       "kv_cache_mb": round(e.cache.bytes() / 2**20, 2)},
+            "live": {"running": len(e.scheduler.running), "waiting": len(e.scheduler.waiting),
+                     "kv_used": e.bm.num_used, "gen_tps": round(gen_tps, 1), "proc_tps": round(proc_tps, 1),
+                     "steps": e.metrics.steps, "generated_tokens": e.metrics.generated_tokens,
+                     "finished": e.metrics.finished, "preemptions": e.scheduler.total_preemptions,
+                     "prefix_hit_rate": round(e.prefix_hit_rate(), 3),
+                     "spec_accept_rate": round(e.spec_accept_rate(), 3)},
+            "runner": {"step_delay_ms": runner.step_delay * 1000, "paused": runner.paused},
+        }
+
+    @app.get("/api/state")
+    async def api_state():
+        return state()
+
+    @app.get("/metrics", response_class=PlainTextResponse)
+    async def metrics():
+        s = state()["live"]
+        lines = []
+        for k, v in s.items():
+            lines.append(f"# TYPE forge_{k} gauge")
+            lines.append(f"forge_{k} {v}")
+        lines.append(f"forge_kv_total {engine.cfg.num_blocks}")
+        return "\n".join(lines) + "\n"
+
+    @app.post("/api/config")
+    async def api_config(body: ConfigUpdate):
+        if body.spec_k is not None and body.spec_k > 0 and engine.draft is None:
+            raise HTTPException(400, "no draft model loaded (start with --draft)")
+
+        def apply(e: LLMEngine):
+            if body.spec_k is not None:
+                if body.spec_k > 0 and e.cfg.spec_k == 0:
+                    for seq in e.scheduler.running:  # draft cache is stale: rebuild lazily
+                        seq.draft_computed = 0
+                e.cfg.spec_k = body.spec_k
+
+        runner.run_on_engine(apply)
+        if body.step_delay_ms is not None:
+            runner.step_delay = body.step_delay_ms / 1000
+        if body.paused is not None:
+            runner.paused = body.paused
+            runner._wake.set()
+        await asyncio.sleep(0.05)
+        return state()
+
+    @app.post("/api/load")
+    async def api_load(body: LoadRequest):
+        """Fire demo traffic so the console has something to show."""
+        preamble = ("Before we proceed any further, hear me speak. You are all resolved "
+                    "rather to die than to famish? Resolved. resolved. First, you know "
+                    "Caius Marcius is chief enemy to the people.\n")
+        rng = random.Random()
+        ids = []
+        for i in range(body.n):
+            head = rng.choice(demo_prompts)
+            prompt = (preamble + "<|eos|>" + head) if body.shared_prefix and rng.random() < 0.6 else head
+            sp = SamplingParams(max_tokens=rng.randint(max(8, body.max_tokens // 3), body.max_tokens),
+                                temperature=body.temperature, top_p=0.95, seed=rng.randrange(1 << 30))
+            rid = f"demo-{uuid.uuid4().hex[:10]}"
+            q = runner.submit(prompt, sp, rid)
+            asyncio.create_task(collect(q))  # drain results in the background
+            ids.append(rid)
+        return {"submitted": len(ids)}
+
+    # -- console -----------------------------------------------------------
+    @app.websocket("/ws/events")
+    async def ws_events(ws: WebSocket):
+        await ws.accept()
+        loop = asyncio.get_running_loop()
+        q = runner.bus.subscribe(loop)
+        try:
+            await ws.send_text(json.dumps({"type": "hello", "state": state()}))
+            while True:
+                ev = await q.get()
+                batch = [ev]
+                while not q.empty() and len(batch) < 200:  # coalesce bursts into one frame
+                    batch.append(q.get_nowait())
+                await ws.send_text(json.dumps({"type": "batch", "events": batch}))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            runner.bus.unsubscribe(q)
+
+    if CONSOLE_DIR.exists():
+        app.mount("/static", StaticFiles(directory=CONSOLE_DIR), name="static")
+
+        @app.get("/", response_class=HTMLResponse)
+        async def index():
+            return (CONSOLE_DIR / "index.html").read_text()
+    else:
+        @app.get("/")
+        async def index_missing():
+            return JSONResponse({"message": "console not found; API is at /v1"})
 
     return app

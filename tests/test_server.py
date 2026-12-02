@@ -66,3 +66,23 @@ def test_chat_completion(client):
     body = r.json()
     assert body["object"] == "chat.completion"
     assert body["choices"][0]["message"]["role"] == "assistant"
+
+
+def test_metrics_config_and_events(client):
+    assert "forge_generated_tokens" in client.get("/metrics").text
+    st = client.post("/api/config", json={"spec_k": 0}).json()
+    assert st["engine"]["spec_k"] == 0
+    st = client.post("/api/config", json={"spec_k": 3}).json()
+    assert st["engine"]["spec_k"] == 3
+    with client.websocket_connect("/ws/events") as ws:
+        hello = json.loads(ws.receive_text())
+        assert hello["type"] == "hello"
+        client.post("/v1/completions", json={"prompt": "All:\n", "max_tokens": 4, "temperature": 0,
+                                             "ignore_eos": True})
+        seen = set()
+        for _ in range(20):
+            msg = json.loads(ws.receive_text())
+            seen |= {e["type"] for e in msg["events"]}
+            if "finished" in seen:
+                break
+        assert {"request", "step", "finished"} <= seen
