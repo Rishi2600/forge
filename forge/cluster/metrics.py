@@ -114,7 +114,10 @@ class MetricsStore:
             "failovers": sum(r.failovers for r in recs),
         }
         if with_quality:
-            q = online_quality(recs)
+            # apples to apples: only base-model answers. LoRA-adapter requests
+            # can only run on versions that have the adapters (usually stable),
+            # and their very different style would skew the comparison.
+            q = online_quality([r for r in recs if not r.adapter])
             out["quality"] = round(q, 4) if q is not None else None
         return out
 

@@ -232,3 +232,14 @@ def test_offline_perplexity_gate_blocks_drifted_model():
     assert not res["ok"] and "perplexity" in res["reason"]
     c2, *_ = controller(offline={"v1": 0.70, "v2": 0.95}, ppl={"v1": 25.0, "v2": 30.0})
     assert c2.start("v2")["ok"]
+
+
+def test_quality_comparison_ignores_adapter_traffic():
+    """Found in the live demo: stable's adapter answers inflated its quality and failed a good canary."""
+    m = MetricsStore()
+    add(m, "v1", 10, text=BAD)  # stable's base-model answers: poor
+    now = time.time()
+    for _ in range(10):  # stable's adapter answers: excellent, but not comparable
+        m.add(RequestRecord(t_start=now, version="v1", replica="x", t_first=now + 0.1, t_end=now + 0.3, ok=True,
+                            status="ok", finish_reason="stop", tokens=20, text=GOOD, adapter="forge-shakespeare:rhymer"))
+    assert m.stats(seconds=60, version="v1", with_quality=True)["quality"] < 0.6
