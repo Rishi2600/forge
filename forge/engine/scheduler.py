@@ -7,8 +7,9 @@ their tokens to feed, under two limits:
 
 Policy (close to vLLM v1):
   1. RUNNING sequences go first, oldest first. A decoding sequence feeds 1
-     token. A sequence still reading its prompt feeds as much as the budget
-     allows ("chunked prefill"), so one huge prompt can't freeze everyone else.
+     token (plus `lookahead` draft tokens when speculative decoding is on).
+     A sequence still reading its prompt feeds as much as the budget allows
+     ("chunked prefill"), so one huge prompt can't freeze everyone else.
   2. If a running sequence needs a new block and none are free, the NEWEST
      running sequence is preempted: it frees its blocks and goes back to the
      front of the waiting queue. It is recomputed later (prefix caching
@@ -35,6 +36,7 @@ from .sequence import Sequence, Status
 class ScheduledSeq:
     seq: Sequence
     n_new: int  # real tokens to feed this step (already in seq.tokens)
+    lookahead: int = 0  # extra draft tokens the engine will feed (speculation)
 
     @property
     def is_decode(self) -> bool:
@@ -49,7 +51,7 @@ class SchedulerOutput:
 
     @property
     def num_tokens(self) -> int:
-        return sum(s.n_new for s in self.scheduled)
+        return sum(s.n_new + s.lookahead for s in self.scheduled)
 
 
 class Scheduler:
@@ -74,13 +76,14 @@ class Scheduler:
         self.bm.free(seq.seq_id, seq.block_table)
         seq.num_computed = 0
         seq.num_registered = 0
+        seq.draft_computed = 0
         seq.status = Status.WAITING
         seq.num_preemptions += 1
         self.total_preemptions += 1
         self.waiting.appendleft(seq)
         out.preempted.append(seq)
 
-    def schedule(self) -> SchedulerOutput:
+    def schedule(self, lookahead: int = 0) -> SchedulerOutput:
         out = SchedulerOutput()
         budget = self.max_batched_tokens
 
@@ -90,7 +93,11 @@ class Scheduler:
             seq = self.running[i]
             remaining = seq.num_tokens - seq.num_computed
             n_new = min(remaining, budget)
-            need = self.bm.blocks_needed(seq.block_table, seq.num_computed + n_new)
+            la = 0
+            if remaining == 1 and lookahead:
+                # room for drafts, never past the model's max length or the budget
+                la = max(0, min(lookahead, budget - 1, self.max_model_len - seq.num_tokens - 1))
+            need = self.bm.blocks_needed(seq.block_table, seq.num_computed + n_new + la)
             preempted_self = False
             while not self.bm.can_allocate(need):
                 victim = self.running[-1]
@@ -100,9 +107,9 @@ class Scheduler:
                     break
             if preempted_self:
                 continue  # `seq` is gone; same index now points at the next one
-            self.bm.allocate(seq.seq_id, seq.block_table, seq.num_computed + n_new)
-            out.scheduled.append(ScheduledSeq(seq, n_new))
-            budget -= n_new
+            self.bm.allocate(seq.seq_id, seq.block_table, seq.num_computed + n_new + la)
+            out.scheduled.append(ScheduledSeq(seq, n_new, la))
+            budget -= n_new + la
             i += 1
 
         # 2) admit waiting sequences (skip if we just had to preempt: memory is tight)
@@ -113,6 +120,7 @@ class Scheduler:
                 seq.block_table.extend(hits)
                 seq.num_computed = n_cached
                 seq.num_registered = len(hits)
+                seq.draft_computed = n_cached
                 if seq.num_preemptions == 0:
                     seq.cached_tokens = n_cached
             n_new = min(seq.num_tokens - seq.num_computed, budget)
@@ -131,7 +139,7 @@ class Scheduler:
             seq.status = Status.RUNNING
             self.running.append(seq)
             out.admitted.append(seq)
-            out.scheduled.append(ScheduledSeq(seq, n_new))
+            out.scheduled.append(ScheduledSeq(seq, n_new, 0))
             budget -= n_new
         return out
 

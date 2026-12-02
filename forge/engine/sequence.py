@@ -56,6 +56,10 @@ class Sequence:
         self.finish_reason: str | None = None
         self.num_preemptions = 0
         self.cached_tokens = 0  # prompt tokens served from prefix cache
+        # speculative decoding bookkeeping
+        self.draft_computed = 0
+        self.spec_proposed = 0
+        self.spec_accepted = 0
         # timing
         self.arrival = time.perf_counter()
         self.first_token_time: float | None = None

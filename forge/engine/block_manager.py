@@ -164,6 +164,21 @@ class BlockManager:
                     self.free_ids.append(bid)
         block_table.clear()
 
+    def trim(self, seq_id: int, block_table: list[int], total_tokens: int) -> None:
+        """Release blocks past what `total_tokens` needs (used after speculation)."""
+        keep = -(-total_tokens // self.block_size)
+        extra = block_table[keep:]
+        del block_table[keep:]
+        for bid in reversed(extra):
+            blk = self.blocks[bid]
+            blk.ref_count -= 1
+            blk.owners.discard(seq_id)
+            if blk.ref_count == 0:
+                if blk.block_hash is not None:
+                    self.evictable[bid] = None
+                else:
+                    self.free_ids.append(bid)
+
     # --------------------------------------------------------------- console
     def snapshot(self) -> list[list]:
         """Per-block state for visualisation: [state, owner, ref_count].
