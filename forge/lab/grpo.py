@@ -55,6 +55,7 @@ class RewardWeights:
     distinct: float = 0.2  # discourage loops
     stop: float = 0.1  # end the speech by itself
     repeat_penalty: float = 0.5  # exact repeated lines
+    short_penalty: float = 0.5  # lines under 5 syllables ("me / thee / be" hacking)
     min_lines: int = 2  # rhyme only counts in speeches with at least this many lines
 
 
@@ -72,15 +73,18 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
     lines = verse_lines(text)
     n = len(lines)
     parts = {"lines": n, "rhyme": 0.0, "meter": 0.0, "distinct": 0.0, "stop": float(finished),
-             "repeat": 0.0}
+             "repeat": 0.0, "short": 0.0}
     if n == 0:
         return -0.5, parts
     ends = [last_word(l) for l in lines]
     sylls = [sum(syllables(x) for x in WORD.findall(l)) for l in lines]
     if n >= w.min_lines:
         score = 0.0
+        real = [x >= 5 for x in sylls]  # rhymes between stub lines ("me / thee") earn nothing
         for i in range(1, n):
-            prev = list(range(max(0, i - 2), i))
+            if not real[i]:
+                continue
+            prev = [j for j in range(max(0, i - 2), i) if real[j]]
             if any(rhymes(ends[i], ends[j]) for j in prev):
                 score += 1.0
             else:
@@ -89,11 +93,12 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
                     score += w.near_rhyme_credit
         parts["rhyme"] = score / (n - 1)
     parts["meter"] = sum(8 <= s <= 12 for s in sylls) / n
+    parts["short"] = sum(s < 5 for s in sylls) / n
     words = [normalise(x) for x in WORD.findall(" ".join(lines))]
     tri = list(zip(words, words[1:], words[2:]))
     parts["distinct"] = len(set(tri)) / len(tri) if tri else 0.0
     parts["repeat"] = (n - len({l.lower() for l in lines})) / n
     r = (w.rhyme * parts["rhyme"]
          + w.meter * parts["meter"] + w.distinct * parts["distinct"] + w.stop * parts["stop"]
-         - w.repeat_penalty * parts["repeat"])
+         - w.repeat_penalty * parts["repeat"] - w.short_penalty * parts["short"])
     return r, parts
