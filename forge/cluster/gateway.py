@@ -26,19 +26,24 @@ import uuid
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from ..server.app import ChatRequest, CompletionRequest, chat_to_prompt
 from .autoscaler import Autoscaler, ScalePolicy
-from .loadgen import LoadGenerator
+from .loadgen import LoadGenerator, LoadPattern
 from .metrics import MetricsStore, RequestRecord
-from .pool import ReplicaPool
+from .pool import REPO_ROOT, ReplicaPool
 from .registry import Registry
 from .rollout import GateRules, RolloutController
-from .router import Router, prefix_key
+from .router import POLICIES, Router, prefix_key
+
+CONSOLE_DIR = REPO_ROOT / "console"
 
 
 @dataclass
@@ -242,6 +247,42 @@ class Cluster:
         }
 
 
+# ------------------------------------------------------------------ API models
+class LoadBody(BaseModel):
+    pattern: str = Field("spike", pattern="^(off|steady|spike|ramp)$")
+    base_rps: float = Field(4.0, ge=0, le=100)
+    peak_rps: float = Field(30.0, ge=0, le=200)
+    period_s: float = Field(40.0, ge=4, le=600)
+    adapters: bool = True
+
+
+class RolloutBody(BaseModel):
+    version: str
+    force: bool = False
+
+
+class KillBody(BaseModel):
+    replica_id: str | None = None
+
+
+class ScaleBody(BaseModel):
+    delta: int = Field(1, ge=-4, le=4)
+
+
+class ConfigBody(BaseModel):
+    routing: str | None = None
+    autoscale: bool | None = None
+    min_replicas: int | None = Field(None, ge=0, le=16)
+    max_replicas: int | None = Field(None, ge=1, le=16)
+
+
+class FaultBody(BaseModel):
+    replica_id: str | None = None
+    version: str | None = None
+    latency_ms: float | None = Field(None, ge=0, le=10000)
+    error_rate: float | None = Field(None, ge=0, le=1)
+
+
 def create_cluster_app(cfg: ClusterConfig) -> FastAPI:
     cluster = Cluster(cfg)
 
@@ -350,5 +391,117 @@ def create_cluster_app(cfg: ClusterConfig) -> FastAPI:
     @app.post("/v1/chat/completions")
     async def chat(body: ChatRequest, request: Request):
         return await serve(chat_to_prompt(body.messages), body, "chat", request)
+
+    # -- cluster control -------------------------------------------------------
+    @app.get("/cluster/state")
+    async def state():
+        return cluster.snapshot()
+
+    @app.post("/cluster/load")
+    async def load(body: LoadBody):
+        adapters = ()
+        if body.adapters:
+            d = cluster.registry.versions.get(cluster.registry.stable, {}).get("adapters_dir")
+            if d and Path(REPO_ROOT, d).exists():
+                adapters = tuple(sorted(p.parent.name for p in Path(REPO_ROOT, d).glob("*/adapter_config.json")))
+        cluster.loadgen.set(LoadPattern(body.pattern, body.base_rps, body.peak_rps, body.period_s, adapters=adapters))
+        cluster.emit({"type": "load", "pattern": body.pattern})
+        return cluster.loadgen.status()
+
+    @app.post("/cluster/rollout")
+    async def rollout(body: RolloutBody):
+        try:
+            res = cluster.rollout.start(body.version, body.force)
+        except KeyError as exc:
+            raise HTTPException(404, str(exc))
+        if not res["ok"]:
+            return JSONResponse(res, status_code=409)
+        return res
+
+    @app.post("/cluster/rollback")
+    async def rollback():
+        if cluster.rollout.state not in ("starting", "canary"):
+            raise HTTPException(409, "no rollout in progress")
+        cluster.rollout.rollback("manual rollback")
+        return {"ok": True}
+
+    @app.post("/cluster/kill")
+    async def kill(body: KillBody):
+        reps = [r for r in cluster.pool.replicas.values() if r.state == "ready"]
+        if body.replica_id:
+            reps = [r for r in reps if r.id == body.replica_id]
+        if not reps:
+            raise HTTPException(404, "no matching ready replica")
+        victim = max(reps, key=lambda r: r.inflight)  # the busiest one: the most dramatic failover
+        cluster.pool.kill(victim)
+        return {"killed": victim.id}
+
+    @app.post("/cluster/scale")
+    async def scale(body: ScaleBody):
+        stable = cluster.registry.stable
+        if body.delta > 0:
+            for _ in range(body.delta):
+                cluster.pool.spawn(stable, reason="manual scale up")
+        else:
+            for rep in sorted(cluster.pool.ready(stable), key=lambda r: r.inflight)[: -body.delta]:
+                cluster.pool.drain(rep, reason="manual scale down")
+        return {"ok": True}
+
+    @app.post("/cluster/config")
+    async def config(body: ConfigBody):
+        if body.routing is not None:
+            if body.routing not in POLICIES:
+                raise HTTPException(400, f"routing must be one of {POLICIES}")
+            cluster.router.policy = body.routing
+        if body.autoscale is not None:
+            cluster.autoscaler.enabled = body.autoscale
+        if body.min_replicas is not None:
+            cluster.autoscaler.policy.min_replicas = body.min_replicas
+        if body.max_replicas is not None:
+            cluster.autoscaler.policy.max_replicas = body.max_replicas
+        return cluster.snapshot(quality=False)
+
+    @app.post("/cluster/fault")
+    async def fault(body: FaultBody):
+        reps = [r for r in cluster.pool.replicas.values() if r.state == "ready"
+                and (body.replica_id is None or r.id == body.replica_id)
+                and (body.version is None or r.version == body.version)]
+        if not reps:
+            raise HTTPException(404, "no matching ready replica")
+        for r in reps:
+            await cluster.pool.set_faults(r, body.latency_ms, body.error_rate)
+        cluster.emit({"type": "fault", "replicas": [r.id for r in reps], "latency_ms": body.latency_ms,
+                      "error_rate": body.error_rate})
+        return {"replicas": [r.id for r in reps]}
+
+    @app.get("/lab/leaderboard")
+    async def leaderboard():
+        p = REPO_ROOT / "lab" / "leaderboard.json"
+        return json.loads(p.read_text()) if p.exists() else []
+
+    @app.websocket("/cluster/events")
+    async def events(ws: WebSocket):
+        await ws.accept()
+        q: asyncio.Queue = asyncio.Queue(maxsize=3000)
+        cluster.subscribers.add(q)
+        try:
+            await ws.send_text(json.dumps({"type": "hello", "state": cluster.snapshot(), "recent": list(cluster.recent)}))
+            while True:
+                ev = await q.get()
+                batch = [ev]
+                while not q.empty() and len(batch) < 300:
+                    batch.append(q.get_nowait())
+                await ws.send_text(json.dumps({"type": "batch", "events": batch}))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            cluster.subscribers.discard(q)
+
+    if (CONSOLE_DIR / "cluster.html").exists():
+        app.mount("/static", StaticFiles(directory=CONSOLE_DIR), name="static")
+
+        @app.get("/", response_class=HTMLResponse)
+        async def index():
+            return (CONSOLE_DIR / "cluster.html").read_text()
 
     return app
