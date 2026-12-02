@@ -102,3 +102,149 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
          + w.meter * parts["meter"] + w.distinct * parts["distinct"] + w.stop * parts["stop"]
          - w.repeat_penalty * parts["repeat"] - w.short_penalty * parts["short"])
     return r, parts
+
+
+# --------------------------------------------------------------------- GRPO
+@dataclass
+class GRPOConfig:
+    steps: int = 200
+    prompts_per_step: int = 8
+    group_size: int = 12
+    max_tokens: int = 72
+    temperature: float = 1.0
+    lr: float = 1e-3
+    beta_kl: float = 0.04  # pull towards the reference model (the base, adapter switched off)
+    clip: float = 0.2
+    inner_epochs: int = 2  # gradient passes per batch of rollouts (PPO-style reuse)
+    rank: int = 16
+    alpha: float = 32.0
+    eval_every: int = 25
+    seed: int = 0
+
+
+def completion_logprobs(model, seqs: list[list[int]], prompt_lens: list[int], pad_id: int):
+    """Per-token log-probs of each completion. Returns (logp [N, L], mask [N, L])."""
+    L = max(len(s) for s in seqs)
+    x = torch.full((len(seqs), L), pad_id, dtype=torch.long)
+    for i, s in enumerate(seqs):
+        x[i, :len(s)] = torch.tensor(s)
+    logits = model(x[:, :-1])
+    logp = torch.log_softmax(logits.float(), dim=-1).gather(-1, x[:, 1:].unsqueeze(-1)).squeeze(-1)
+    mask = torch.zeros_like(logp)
+    for i, (s, pl) in enumerate(zip(seqs, prompt_lens)):
+        mask[i, pl - 1:len(s) - 1] = 1.0  # positions that predict completion tokens
+    return logp, mask
+
+
+def train(model, tok, cfg: GRPOConfig, weights: RewardWeights, out_dir: str, data_path: str,
+          base_name: str = "checkpoints/main", log=print) -> dict:
+    torch.manual_seed(cfg.seed)
+    rng = random.Random(cfg.seed)
+    speeches = load_speeches(data_path)
+    heads = sorted({s.split("\n", 1)[0] + "\n" for s in speeches[: int(len(speeches) * 0.9)]
+                    if s.split("\n", 1)[0].endswith(":")})
+    for p in model.parameters():
+        p.requires_grad_(False)
+    params = add_adapter(model, "rhymer", cfg.rank, cfg.alpha, DEFAULT_TARGETS, trainable=True)
+    opt = torch.optim.AdamW(params, lr=cfg.lr, weight_decay=0.0)
+    n_seqs = cfg.prompts_per_step * cfg.group_size
+    # the engine shares the model object, so rollouts always use the latest
+    # weights; prefix caching is off because weights change every step
+    engine = LLMEngine(model, tok, EngineConfig(num_blocks=n_seqs * 8, block_size=16, max_num_seqs=n_seqs,
+                                                max_batched_tokens=4096, enable_prefix_caching=False))
+    engine.adapters["rhymer"] = AdapterInfo("rhymer", out_dir, {})
+    adapter_cfg = {"rank": cfg.rank, "alpha": cfg.alpha, "targets": list(DEFAULT_TARGETS),
+                   "base_model": base_name, "trained_with": "grpo", "grpo": asdict(cfg),
+                   "reward_weights": asdict(weights)}
+    history, t0 = [], time.time()
+    for step in range(1, cfg.steps + 1):
+        # 1) rollouts: G samples for each of P prompts, from the current policy
+        prompts = rng.sample(heads, cfg.prompts_per_step)
+        model.eval()
+        seqs = []
+        for pi, p in enumerate(prompts):
+            for g in range(cfg.group_size):
+                sp = SamplingParams(max_tokens=cfg.max_tokens, temperature=cfg.temperature,
+                                    seed=step * 100_003 + pi * 1009 + g)
+                seqs.append(engine.add_request(p, sp, adapter="rhymer"))
+        while engine.has_work():
+            engine.step()
+        engine.seqs.clear()
+
+        # 2) rewards and group-relative advantages
+        rewards, parts = [], []
+        for s in seqs:
+            r, pt = reward(engine.output_text(s), s.finish_reason == "stop", weights)
+            rewards.append(r)
+            parts.append(pt)
+        adv = []
+        for gi in range(cfg.prompts_per_step):
+            grp = rewards[gi * cfg.group_size:(gi + 1) * cfg.group_size]
+            mu, sd = statistics.mean(grp), statistics.pstdev(grp)
+            adv += [(r - mu) / (sd + 1e-4) for r in grp]
+        adv_t = torch.tensor(adv)
+
+        # 3) policy update (clipped ratio + KL to the reference), token-level mean
+        toks = [s.tokens for s in seqs]
+        plens = [s.prompt_len for s in seqs]
+        with torch.no_grad():
+            with use_adapter(model, None):
+                ref_lp, mask = completion_logprobs(model, toks, plens, tok.pad_id)
+            with use_adapter(model, "rhymer"):
+                old_lp, _ = completion_logprobs(model, toks, plens, tok.pad_id)
+        # eval mode on purpose: the base model was trained with dropout, and
+        # dropout noise would make the new/old probability ratio meaningless
+        for _ in range(cfg.inner_epochs):
+            with use_adapter(model, "rhymer"):
+                lp, _ = completion_logprobs(model, toks, plens, tok.pad_id)
+            ratio = torch.exp(lp - old_lp)
+            a = adv_t[:, None]
+            pg = -torch.min(ratio * a, torch.clamp(ratio, 1 - cfg.clip, 1 + cfg.clip) * a)
+            d = ref_lp - lp
+            kl = torch.exp(d) - d - 1  # "k3" estimator: always >= 0
+            loss = ((pg + cfg.beta_kl * kl) * mask).sum() / mask.sum()
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            opt.step()
+        model.eval()
+
+        mean = lambda k: round(statistics.mean(p[k] for p in parts), 4)  # noqa: E731
+        entry = {"step": step, "reward": round(statistics.mean(rewards), 4), "rhyme": mean("rhyme"),
+                 "meter": mean("meter"), "short": mean("short"), "stop": mean("stop"), "lines": mean("lines"),
+                 "kl": round(((kl * mask).sum() / mask.sum()).item(), 4), "seconds": round(time.time() - t0, 1)}
+        history.append(entry)
+        if step % 5 == 0 or step == 1:
+            log(json.dumps(entry))
+        if step % cfg.eval_every == 0 or step == cfg.steps:
+            best_i = max(range(len(rewards)), key=rewards.__getitem__)
+            best = seqs[best_i]
+            log(f"--- step {step} best sample (reward {rewards[best_i]:.2f}) ---\n"
+                f"{tok.decode(best.tokens[:best.prompt_len])}{engine.output_text(best)}")
+            save_adapter(model, "rhymer", out_dir, {**adapter_cfg, "step": step})
+            Path(out_dir, "train_log.json").write_text(json.dumps(history, indent=1))
+    return {"history": history}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="checkpoints/main")
+    ap.add_argument("--data", default="data/tinyshakespeare.txt")
+    ap.add_argument("--out", default="checkpoints/adapters/rhymer")
+    ap.add_argument("--steps", type=int, default=200)
+    ap.add_argument("--group-size", type=int, default=12)
+    ap.add_argument("--prompts-per-step", type=int, default=8)
+    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--beta-kl", type=float, default=0.04)
+    ap.add_argument("--threads", type=int, default=0)
+    args = ap.parse_args()
+    if args.threads:
+        torch.set_num_threads(args.threads)
+    model, tok = load_checkpoint(args.model)
+    cfg = GRPOConfig(steps=args.steps, group_size=args.group_size, prompts_per_step=args.prompts_per_step,
+                     lr=args.lr, beta_kl=args.beta_kl)
+    train(model, tok, cfg, RewardWeights(), args.out, args.data, args.model)
+
+
+if __name__ == "__main__":
+    main()

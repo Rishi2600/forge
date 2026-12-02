@@ -1,6 +1,10 @@
-"""The GRPO reward prefers real rhyme and punishes the obvious hacks."""
+"""The GRPO reward prefers real rhyme and punishes the obvious hacks; the
+training loop runs end to end and only moves the adapter."""
 
-from forge.lab.grpo import RewardWeights, reward
+import torch
+
+from forge.lab.grpo import GRPOConfig, RewardWeights, reward, train
+from forge.lab.lora import lora_modules
 
 W = RewardWeights()
 
@@ -32,3 +36,24 @@ def test_short_line_hack_is_punished():
 
 def test_repetition_is_punished():
     assert r(LOOP) < r(BLANK)
+
+
+def test_grpo_loop_runs_and_moves_only_the_adapter(tmp_path):
+    from forge.tokenizer import Tokenizer
+    from tests.conftest import make_model
+    from tests.test_tokenizer_blocks import TEXT
+
+    data = tmp_path / "d.txt"
+    data.write_text(TEXT)
+    tok = Tokenizer.train(TEXT, 300)
+    model = make_model(vocab=tok.vocab_size, dtype=torch.float32)
+    base = {k: v.clone() for k, v in model.state_dict().items()}
+    cfg = GRPOConfig(steps=2, prompts_per_step=2, group_size=4, max_tokens=12, eval_every=2, rank=4, alpha=8)
+    out = train(model, tok, cfg, W, str(tmp_path / "rhymer"), str(data), log=lambda *a: None)
+    assert len(out["history"]) == 2
+    assert (tmp_path / "rhymer" / "adapter.safetensors").exists()
+    after = {k.replace(".base.", "."): v for k, v in model.state_dict().items() if "lora_" not in k}
+    for k, v in base.items():
+        assert torch.equal(after[k], v)
+    moved = any(m.lora_B["rhymer"].abs().sum() > 0 for m in lora_modules(model).values())
+    assert moved, "GRPO should have updated the adapter"
