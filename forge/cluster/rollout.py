@@ -5,7 +5,10 @@ slower, crash, or simply write worse text. A canary rollout exposes it
 gradually and lets measurements decide:
 
   0. OFFLINE GATE  before any live traffic: the version's Lab eval quality
-                   (lab/leaderboard.json) must not be much worse than stable's
+                   (lab/leaderboard.json) must not be much worse than stable's,
+                   and its perplexity must not be much higher (quality measures
+                   form; perplexity catches a model that drifted away from
+                   sensible language)
   1. start one canary replica of the new version
   2. stages: 10% of traffic -> 50% -> 100%. Each stage lasts at least
      `stage_s` seconds and `min_requests` canary requests, then the gates are
@@ -50,6 +53,7 @@ class GateRules:
     ttft_slack_ms: float = 150.0
     quality_drop: float = 0.05
     offline_drop: float = 0.10
+    offline_ppl_ratio: float = 1.5  # perplexity may be at most 1.5x stable's (catches drift form metrics miss)
     fast_fail_error_rate: float = 0.30
     fast_fail_min_requests: int = 8
 
@@ -93,8 +97,12 @@ class RolloutController:
         offline = {"name": "offline eval", "canary": off_c, "stable": off_s,
                    "limit": None if off_s is None else round(off_s - self.rules.offline_drop, 4)}
         offline["pass"] = off_c is None or off_s is None or off_c >= off_s - self.rules.offline_drop
-        checks = [offline]
-        if not offline["pass"] and not force:
+        ppl_c, ppl_s = self.registry.offline_ppl(version), self.registry.offline_ppl(self.stable)
+        ppl = {"name": "offline perplexity", "canary": ppl_c, "stable": ppl_s,
+               "limit": None if ppl_s is None else round(ppl_s * self.rules.offline_ppl_ratio, 2)}
+        ppl["pass"] = ppl_c is None or ppl_s is None or ppl_c <= ppl_s * self.rules.offline_ppl_ratio
+        checks = [offline, ppl]
+        if not (offline["pass"] and ppl["pass"]) and not force:
             failed = [c for c in checks if not c["pass"]]
             reason = "; ".join(f"{c['name']} {c['canary']} vs limit {c['limit']}" for c in failed)
             self._record("blocked", version, checks, f"offline gate: {reason}")

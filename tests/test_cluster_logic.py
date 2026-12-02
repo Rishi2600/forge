@@ -40,10 +40,11 @@ class FakePool:
 
 
 class FakeRegistry:
-    def __init__(self, offline=None):
+    def __init__(self, offline=None, ppl=None):
         self.stable = "v1"
         self.versions = {"v1": {}, "v2": {}, "bad": {}}
         self.offline = offline or {}
+        self.ppl = ppl or {}
 
     def set_stable(self, v):
         self.stable = v
@@ -53,6 +54,9 @@ class FakeRegistry:
 
     def offline_quality(self, v):
         return self.offline.get(v)
+
+    def offline_ppl(self, v):
+        return self.ppl.get(v)
 
 
 GOOD = "The morning sun doth rise upon the hill,\nAnd all the valley lies in silence still.\n"
@@ -147,9 +151,9 @@ def test_autoscaler_scales_down_slowly_and_self_heals():
 
 
 # ----------------------------------------------------------------- rollout
-def controller(offline=None, **rules):
+def controller(offline=None, ppl=None, **rules):
     pool, m = FakePool(), MetricsStore()
-    reg = FakeRegistry(offline)
+    reg = FakeRegistry(offline, ppl)
     pool.spawn("v1")
     r = GateRules(stage_s=10, min_requests=5, **rules)
     return RolloutController(reg, pool, m, r), pool, m, reg
@@ -219,3 +223,12 @@ def test_erroring_canary_fast_fails_mid_stage():
     add(m, "v2", 10, ok=False, t=t)
     c.tick(t + 1)  # long before the stage would end
     assert c.history[-1]["outcome"] == "rolled_back" and "fast fail" in c.history[-1]["reason"]
+
+
+def test_offline_perplexity_gate_blocks_drifted_model():
+    """Good-looking form metrics, but the model drifted (like GRPO v1: ppl 25 -> 60)."""
+    c, pool, m, reg = controller(offline={"v1": 0.70, "v2": 0.95}, ppl={"v1": 25.0, "v2": 60.0})
+    res = c.start("v2")
+    assert not res["ok"] and "perplexity" in res["reason"]
+    c2, *_ = controller(offline={"v1": 0.70, "v2": 0.95}, ppl={"v1": 25.0, "v2": 30.0})
+    assert c2.start("v2")["ok"]

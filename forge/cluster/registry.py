@@ -66,12 +66,20 @@ class Registry:
     def available(self, version: str) -> bool:
         return Path(self.get(version)["checkpoint"], "config.json").exists()
 
-    def offline_quality(self, version: str, leaderboard: str | Path = "lab/leaderboard.json") -> float | None:
+    def offline_row(self, version: str, leaderboard: str | Path = "lab/leaderboard.json") -> dict | None:
         name = self.get(version).get("lab_name")
         p = Path(leaderboard)
         if not name or not p.exists():
             return None
         for row in json.loads(p.read_text()):
             if row["name"] == name:
-                return row.get("quality")
+                return row
         return None
+
+    def offline_quality(self, version: str, leaderboard: str | Path = "lab/leaderboard.json") -> float | None:
+        row = self.offline_row(version, leaderboard)
+        return row.get("quality") if row else None
+
+    def offline_ppl(self, version: str, leaderboard: str | Path = "lab/leaderboard.json") -> float | None:
+        row = self.offline_row(version, leaderboard)
+        return row.get("val_ppl") if row else None
