@@ -11,6 +11,11 @@ Building blocks (each explained in docs/02-model.md):
 
 Weight names mirror Hugging Face's Llama implementation so real Llama-family
 checkpoints can be loaded with a straight name mapping (see forge/weights.py).
+
+The attention layer has two modes:
+  - training / reference mode: plain causal attention over the full sequence
+  - engine mode: the inference engine passes an `AttnContext` and attention
+    reads/writes the paged KV cache instead (see forge/engine/attention.py)
 """
 
 from __future__ import annotations
@@ -98,7 +103,7 @@ class Attention(nn.Module):
         self.v_proj = nn.Linear(cfg.dim, cfg.n_kv_heads * hd, bias=False)
         self.o_proj = nn.Linear(cfg.n_heads * hd, cfg.dim, bias=False)
 
-    def forward(self, x, positions, rope: RotaryEmbedding):
+    def forward(self, x, positions, rope: RotaryEmbedding, ctx=None):
         cfg = self.cfg
         hd = cfg.head_dim
         *lead, _ = x.shape
@@ -108,13 +113,18 @@ class Attention(nn.Module):
         q = rope.rotate(q, positions)
         k = rope.rotate(k, positions)
 
-        # x is [B, T, dim]; every group of query heads shares one K/V head
-        rep = cfg.n_heads // cfg.n_kv_heads
-        qh = q.transpose(1, 2)  # [B, H, T, hd]
-        kh = k.transpose(1, 2).repeat_interleave(rep, dim=1)
-        vh = v.transpose(1, 2).repeat_interleave(rep, dim=1)
-        out = F.scaled_dot_product_attention(qh, kh, vh, is_causal=True)
-        out = out.transpose(1, 2)
+        if ctx is not None:
+            # Engine mode: x is a flat batch [T, dim] of tokens from many
+            # sequences; the paged-attention kernel handles cache + masking.
+            out = ctx.attend(self.layer_idx, q, k, v)  # [T, n_heads, hd]
+        else:
+            # Training / reference mode: x is [B, T, dim].
+            rep = cfg.n_heads // cfg.n_kv_heads
+            qh = q.transpose(1, 2)  # [B, H, T, hd]
+            kh = k.transpose(1, 2).repeat_interleave(rep, dim=1)
+            vh = v.transpose(1, 2).repeat_interleave(rep, dim=1)
+            out = F.scaled_dot_product_attention(qh, kh, vh, is_causal=True)
+            out = out.transpose(1, 2)
         return self.o_proj(out.reshape(*lead, cfg.n_heads * hd))
 
 
@@ -140,8 +150,8 @@ class Block(nn.Module):
         self.mlp = MLP(cfg)
         self.drop = nn.Dropout(cfg.dropout)
 
-    def forward(self, x, positions, rope):
-        x = x + self.drop(self.self_attn(self.input_layernorm(x), positions, rope))
+    def forward(self, x, positions, rope, ctx=None):
+        x = x + self.drop(self.self_attn(self.input_layernorm(x), positions, rope, ctx))
         x = x + self.drop(self.mlp(self.post_attention_layernorm(x)))
         return x
 
@@ -182,14 +192,20 @@ class Transformer(nn.Module):
                 total += p.numel()
         return total
 
-    def forward(self, tokens, positions=None, targets=None):
-        """tokens [B, T] -> logits [B, T, V] (and the loss if targets are given)."""
+    def forward(self, tokens, positions=None, ctx=None, targets=None, logits_idx=None):
+        """
+        Training/reference: tokens [B, T]  -> logits [B, T, V] (and loss if targets)
+        Engine mode:        tokens [T] flat, positions [T], ctx=AttnContext
+                            -> logits for rows `logits_idx` only (saves compute)
+        """
         if positions is None:
             positions = torch.arange(tokens.shape[-1], device=tokens.device)
         x = self.embed_drop(self.embed_tokens(tokens))
         for layer in self.layers:
-            x = layer(x, positions, self.rope)
+            x = layer(x, positions, self.rope, ctx)
         x = self.norm(x)
+        if logits_idx is not None:
+            x = x[logits_idx]
         logits = self.lm_head(x)
         if targets is not None:
             loss = F.cross_entropy(
