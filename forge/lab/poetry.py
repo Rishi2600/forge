@@ -109,6 +109,7 @@ class VerseStats:
     syllable_dev: float  # mean |syllables - 10|
     distinct3: float  # unique word-trigrams / all word-trigrams (1.0 = no repetition)
     repeated_lines: float  # share of lines that are exact repeats of an earlier line
+    sound_variety: float = 1.0  # unique line-ending SOUNDS / lines (low = every line ends in "-ee": be/see/thee)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -118,7 +119,7 @@ def analyse(text: str) -> VerseStats:
     lines = verse_lines(text)
     n = len(lines)
     if n == 0:
-        return VerseStats(0, 0.0, 0.0, 10.0, 0.0, 0.0)
+        return VerseStats(0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0)
     ends = [last_word(l) for l in lines]
     rhymed = 0
     for i in range(1, n):
@@ -135,7 +136,8 @@ def analyse(text: str) -> VerseStats:
         key = l.lower()
         rep += key in seen
         seen.add(key)
-    return VerseStats(n, rhymed / (n - 1) if n > 1 else 0.0, meter, dev, distinct3, rep / n)
+    sounds = {rhyme_key(e) or normalise(e) for e in ends if e}
+    return VerseStats(n, rhymed / (n - 1) if n > 1 else 0.0, meter, dev, distinct3, rep / n, len(sounds) / n)
 
 
 def have_cmu() -> bool:

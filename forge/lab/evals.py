@@ -13,6 +13,8 @@ Metrics
   rhyme_rate     share of generated lines that rhyme with one of the 2 lines before
   meter_rate     share of lines with 8..12 syllables (iambic pentameter has 10)
   distinct3      1.0 = no repeated word-trigrams; low = stuck in loops
+  sound_variety  unique line-ending sounds / lines; low = every line rhymes on the
+                 same sound (be / see / thee): technically rhyming, artistically collapsed
   stop_rate      share of samples that ended by themselves (<|eos|>)
   quality        one combined score in [0, 1] used by the cluster's canary gate
 
@@ -56,6 +58,8 @@ def quality_score(m: dict) -> float:
     even if it rhymes.
     """
     rhyme = min(1.0, m["rhyme_rate"] / 0.3)  # 30% rhymed lines counts as full marks
+    # rhyming on one sound over and over (be / see / thee) only earns partial credit
+    rhyme *= min(1.0, m.get("sound_variety", 1.0) / 0.6)
     return round(0.30 * m["distinct3"] + 0.25 * m["stop_rate"] + 0.25 * m["meter_rate"] + 0.20 * rhyme, 4)
 
 
@@ -108,6 +112,7 @@ def score_samples(samples) -> dict:
         "syllable_dev": round(wavg("syllable_dev"), 3),
         "distinct3": round(sum(s.distinct3 for s in stats) / len(stats), 4),
         "repeated_lines": round(wavg("repeated_lines"), 4),
+        "sound_variety": round(wavg("sound_variety"), 4),
         "stop_rate": round(sum(r == "stop" for _, _, r in samples) / len(samples), 4),
         "avg_lines": round(total_lines / len(samples), 2),
     }
@@ -164,7 +169,7 @@ def save_report(report: dict, lab_dir: Path = LAB_DIR) -> None:
 
 
 def leaderboard_md(board: list[dict]) -> str:
-    cols = ["name", "quality", "rhyme_rate", "meter_rate", "distinct3", "stop_rate", "val_ppl", "voice_ppl"]
+    cols = ["name", "quality", "rhyme_rate", "sound_variety", "meter_rate", "distinct3", "stop_rate", "val_ppl", "voice_ppl"]
     lines = ["# Forge Lab leaderboard", "", "Sorted by `quality`. See docs/11-evals.md for what each column means.", "",
              "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for r in board:

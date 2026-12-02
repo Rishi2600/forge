@@ -63,6 +63,7 @@ def online_quality(records: list[RequestRecord]) -> float | None:
     stats = [analyse(r.text) for r in done]
     lines = sum(s.lines for s in stats) or 1
     rhyme = min(1.0, sum(s.rhyme_rate * s.lines for s in stats) / lines / 0.3)
+    rhyme *= min(1.0, (sum(s.sound_variety * s.lines for s in stats) / lines) / 0.6)
     distinct3 = sum(s.distinct3 for s in stats) / len(stats)
     meter = sum(s.meter_rate * s.lines for s in stats) / lines
     stop = sum(r.finish_reason == "stop" for r in done) / len(done)
