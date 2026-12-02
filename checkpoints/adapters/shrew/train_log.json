@@ -1,0 +1,32 @@
+[
+ {
+  "step": 25,
+  "train_loss": 3.1634,
+  "voice_ppl": 24.767
+ },
+ {
+  "step": 50,
+  "train_loss": 2.8,
+  "voice_ppl": 24.223
+ },
+ {
+  "step": 75,
+  "train_loss": 2.5804,
+  "voice_ppl": 24.085
+ },
+ {
+  "step": 100,
+  "train_loss": 2.5688,
+  "voice_ppl": 24.433
+ },
+ {
+  "step": 125,
+  "train_loss": 2.4293,
+  "voice_ppl": 24.657
+ },
+ {
+  "step": 150,
+  "train_loss": 2.5513,
+  "voice_ppl": 24.721
+ }
+]

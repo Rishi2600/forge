@@ -1,0 +1,59 @@
+{
+  "name": "shrew",
+  "adapter": "shrew",
+  "time": "2026-12-02 01:21:34",
+  "seconds": 1.7,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.0,
+    "meter_rate": 0.8173,
+    "syllable_dev": 1.692,
+    "distinct3": 0.9792,
+    "repeated_lines": 0.0,
+    "sound_variety": 0.9904,
+    "stop_rate": 0.9375,
+    "avg_lines": 2.17,
+    "val_ppl": null,
+    "voice_ppl": 23.543,
+    "quality": 0.7325
+  },
+  "samples": [
+    {
+      "prompt": "PETRUCHIO:\n",
+      "text": "I pray you, marry; I'll not say.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": "My lord, for the time, or move you both:\nHold, thou wilt be cross'd, Kate, and fleed;\nPray you, this is a while that fixeth us;\nAnd now I woo'd, to proceed at yourself,\nAnd give me this buzzard.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "PETRUCHIO:\n",
+      "text": "What, that's not, sir?\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": "And I shall be ended, thou hast not so soon\nTo prison in such a parchellow;\nI'll be my voice, or be nor labour,\nFor meet you from her father's wife, I'll quick it;\nI had a timon of it is of him home.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "PETRUCHIO:\n",
+      "text": "Then, if you fill, I see.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": "I pardon me not, and I will come to-day.\n",
+      "finish": "stop"
+    }
+  ]
+}
