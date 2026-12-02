@@ -129,3 +129,29 @@ def test_merge_equals_adapter():
     merge_adapter(model, "a")
     strip_lora(model)
     assert torch.allclose(model(x), want, atol=1e-6)
+
+
+def test_sft_trains_only_the_adapter():
+    from forge.lab.sft import speaker_split
+    from forge.tokenizer import Tokenizer
+    from tests.test_tokenizer_blocks import TEXT
+
+    tok = Tokenizer.train(TEXT, 300)
+    model = make_model(vocab=tok.vocab_size, dtype=torch.float32)
+    base_state = {k: v.clone() for k, v in model.state_dict().items()}
+    for p in model.parameters():
+        p.requires_grad_(False)
+    params = add_adapter(model, "t", rank=4, alpha=8)
+    opt = torch.optim.AdamW(params, lr=1e-2)
+    ids = torch.tensor(tok.encode(TEXT))
+    with use_adapter(model, "t"):
+        for _ in range(3):
+            _, loss = model(ids[:64].unsqueeze(0), targets=ids[1:65].unsqueeze(0))
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+    after = {k.replace(".base.", "."): v for k, v in model.state_dict().items() if "lora_" not in k}
+    for k, v in base_state.items():
+        assert torch.equal(after[k], v), f"base weight {k} changed"
+    train, held = speaker_split(["A:\nx\n", "B:\ny\n", "A:\nz\n"] * 10, ["A"])
+    assert held and all(s.startswith("A:") for s in train + held)
