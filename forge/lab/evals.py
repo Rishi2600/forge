@@ -1,7 +1,10 @@
 """The eval suite: an automatic report card for any model version.
 
+  python -m forge.lab.evals --model checkpoints/main --name base
+  python -m forge.lab.evals --model checkpoints/main --adapter checkpoints/adapters/villain --name villain
+
 Every run generates text for a fixed set of prompts (fixed seeds, so runs are
-comparable) and scores it.
+comparable), scores it, and adds a row to lab/leaderboard.json + .md.
 
 Metrics
   val_ppl        perplexity on held-out Shakespeare (lower = better language model)
@@ -108,3 +111,86 @@ def score_samples(samples) -> dict:
         "stop_rate": round(sum(r == "stop" for _, _, r in samples) / len(samples), 4),
         "avg_lines": round(total_lines / len(samples), 2),
     }
+
+
+def run_eval(model, tok, name: str, data_path: str = "data/tinyshakespeare.txt", adapter_dir: str | None = None,
+             cfg: EvalConfig | None = None, voice_speakers: list[str] | None = None) -> dict:
+    cfg = cfg or EvalConfig()
+    t0 = time.time()
+    engine = LLMEngine(model, tok, EngineConfig(num_blocks=1024, max_num_seqs=64, max_batched_tokens=1024))
+    adapter = None
+    if adapter_dir:
+        adapter = engine.load_adapter(adapter_dir)
+        voice_speakers = voice_speakers or engine.adapters[adapter].config.get("speakers")
+    prompts = eval_prompts(data_path, cfg.n_prompts, cfg.seed)
+    if voice_speakers:  # adapters are judged on their own characters' prompts
+        prompts = [f"{voice_speakers[i % len(voice_speakers)]}:\n" for i in range(cfg.n_prompts)]
+    samples = generate_samples(engine, prompts, cfg, adapter)
+    metrics = score_samples(samples)
+
+    speeches = load_speeches(data_path)
+    _, val = split(encode_corpus(tok, speeches))
+    from .lora import use_adapter  # local import: lora imports nothing from evals
+
+    with use_adapter(model, adapter):
+        # SFT voice adapters train on speeches from the held-out tail, so val_ppl
+        # would be contaminated for them (they report voice_ppl instead). RL
+        # adapters never see that text, so their val_ppl is a fair drift check.
+        contaminated = bool(adapter and voice_speakers)
+        metrics["val_ppl"] = None if contaminated else round(perplexity(model, val, max_windows=cfg.ppl_windows), 3)
+        if voice_speakers:
+            from .sft import speaker_split
+
+            _, held = speaker_split(speeches, voice_speakers)
+            metrics["voice_ppl"] = round(perplexity(model, encode_corpus(tok, held), max_windows=cfg.ppl_windows), 3)
+    metrics["quality"] = quality_score(metrics)
+    report = {"name": name, "adapter": adapter, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+              "seconds": round(time.time() - t0, 1), "config": asdict(cfg), "metrics": metrics,
+              "samples": [{"prompt": p, "text": t, "finish": r} for p, t, r in samples[:6]]}
+    return report
+
+
+def save_report(report: dict, lab_dir: Path = LAB_DIR) -> None:
+    lab_dir.mkdir(parents=True, exist_ok=True)
+    (lab_dir / "reports").mkdir(exist_ok=True)
+    (lab_dir / "reports" / f"{report['name']}.json").write_text(json.dumps(report, indent=2))
+    board_path = lab_dir / "leaderboard.json"
+    board = json.loads(board_path.read_text()) if board_path.exists() else []
+    board = [r for r in board if r["name"] != report["name"]]
+    board.append({"name": report["name"], "adapter": report["adapter"], "time": report["time"], **report["metrics"]})
+    board.sort(key=lambda r: -r["quality"])
+    board_path.write_text(json.dumps(board, indent=2))
+    (lab_dir / "leaderboard.md").write_text(leaderboard_md(board))
+
+
+def leaderboard_md(board: list[dict]) -> str:
+    cols = ["name", "quality", "rhyme_rate", "meter_rate", "distinct3", "stop_rate", "val_ppl", "voice_ppl"]
+    lines = ["# Forge Lab leaderboard", "", "Sorted by `quality`. See docs/11-evals.md for what each column means.", "",
+             "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    for r in board:
+        lines.append("| " + " | ".join("-" if r.get(c) is None else str(r.get(c)) for c in cols) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="checkpoints/main")
+    ap.add_argument("--adapter", default=None)
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--data", default="data/tinyshakespeare.txt")
+    ap.add_argument("--n-prompts", type=int, default=48)
+    ap.add_argument("--threads", type=int, default=0)
+    args = ap.parse_args()
+    if args.threads:
+        torch.set_num_threads(args.threads)
+    from ..weights import load_checkpoint
+
+    model, tok = load_checkpoint(args.model)
+    report = run_eval(model, tok, args.name, args.data, args.adapter, EvalConfig(n_prompts=args.n_prompts))
+    save_report(report)
+    print(json.dumps(report["metrics"], indent=2))
+    print(f"\nsample ({report['samples'][0]['prompt'].strip()}):\n{report['samples'][0]['text']}")
+
+
+if __name__ == "__main__":
+    main()
