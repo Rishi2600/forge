@@ -5,6 +5,12 @@
 //   - a batch timeline (one column per engine step)
 //   - speculative-decoding accept/reject chips, metrics, prefix-cache stats
 
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
 const $ = (id) => document.getElementById(id);
 
 // ----------------------------------------------------------------- state
@@ -24,6 +30,7 @@ const MAX_TIMELINE = 160;
 // golden-angle hues so neighbouring request ids get very different colours
 function hue(id) { return (id * 137.508 + 20) % 360; }
 function reqColor(id) { return `hsl(${hue(id)}, 85%, 64%)`; }
+function reqColor3(id) { return new THREE.Color().setHSL(hue(id) / 360, 0.95, 0.52); }
 
 // ------------------------------------------------------------- websocket
 let ws;
@@ -126,8 +133,189 @@ function onStep(e) {
 }
 
 // ------------------------------------------------------------ 3D field
-// placeholder until the three.js view of the KV cache lands
-const field = { build() {}, update() {}, flashOwner() {} };
+const field = (() => {
+  const canvas = $("field");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.NeutralToneMapping; // keeps request colours saturated
+  renderer.toneMappingExposure = 1.05;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x07080d);
+  scene.fog = new THREE.FogExp2(0x07080d, 0.028);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.5, 0.78);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+
+  // floor: faint grid that fades out with fog
+  const grid = new THREE.GridHelper(80, 80, 0x2a1a10, 0x12141c);
+  grid.position.y = -0.62;
+  scene.add(grid);
+  // soft molten glow under the field (radial gradient texture)
+  const gcv = document.createElement("canvas"); gcv.width = gcv.height = 256;
+  const gctx = gcv.getContext("2d");
+  const grad = gctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0, "rgba(255,110,40,0.55)"); grad.addColorStop(0.45, "rgba(255,80,20,0.12)"); grad.addColorStop(1, "rgba(255,60,10,0)");
+  gctx.fillStyle = grad; gctx.fillRect(0, 0, 256, 256);
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(34, 34),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gcv), transparent: true, opacity: 0.35, depthWrite: false })
+  );
+  glow.rotation.x = -Math.PI / 2; glow.position.y = -0.6; scene.add(glow);
+
+  // instanced blocks with a tiny custom shader: fake top light + emissive glow
+  const geo = new THREE.BoxGeometry(0.84, 0.5, 0.84);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `
+      attribute vec3 aColor; attribute float aGlow;
+      varying vec3 vColor; varying float vGlow; varying vec3 vN; varying float vY;
+      void main() {
+        vColor = aColor; vGlow = aGlow; vN = normalize(mat3(instanceMatrix) * normal); vY = position.y;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 vColor; varying float vGlow; varying vec3 vN; varying float vY;
+      void main() {
+        float top = max(dot(vN, normalize(vec3(0.3, 1.0, 0.45))), 0.0);
+        float shade = 0.38 + 0.62 * top;
+        float rim = smoothstep(0.18, 0.25, vY) * 0.35;
+        vec3 c = vColor * shade + vColor * (vGlow * (0.9 + rim));
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  let mesh = null, n = 0, cols = 1;
+  let cur = [], tgt = []; // per block: {lift, scale, r,g,b, glow}
+  let aColor, aGlow;
+  const dummy = new THREE.Object3D();
+  const FREE = new THREE.Color(0x141722), CACHED = new THREE.Color(0x1d5866), SHARED = new THREE.Color(0xd9c49a);
+
+  function build(numBlocks) {
+    if (mesh) { scene.remove(mesh); mesh.dispose(); }
+    n = numBlocks;
+    cols = Math.ceil(Math.sqrt(n * 1.7));
+    mesh = new THREE.InstancedMesh(geo, mat, n);
+    aColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+    aGlow = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+    geo.setAttribute("aColor", aColor);
+    geo.setAttribute("aGlow", aGlow);
+    cur = []; tgt = [];
+    for (let i = 0; i < n; i++) {
+      const s = { lift: 0, scale: 1, c: FREE.clone(), glow: 0, owner: -1, state: 0, ref: 0, flash: 0 };
+      cur.push({ ...s, c: FREE.clone() }); tgt.push(s);
+    }
+    scene.add(mesh);
+    if (!running) { running = true; frame(); }
+  }
+
+  function pos(i) {
+    const rows = Math.ceil(n / cols);
+    const x = (i % cols) - (cols - 1) / 2;
+    const z = Math.floor(i / cols) - (rows - 1) / 2;
+    return [x * 1.0, z * 1.0];
+  }
+
+  function update(blocks) {
+    if (!mesh || blocks.length !== n) return;
+    for (let i = 0; i < n; i++) {
+      const [state, owner, ref] = blocks[i];
+      const t = tgt[i];
+      if (state === 1 || state === 2) {
+        if (t.state === 0 || t.state === 3) cur[i].scale = 0.55; // pop in
+      }
+      t.state = state; t.owner = owner; t.ref = ref;
+      if (state === 0) { t.c.copy(FREE); t.lift = 0; t.glow = 0; }
+      else if (state === 3) { t.c.copy(CACHED); t.lift = 0.05; t.glow = 0.25; }
+      else if (state === 1) { t.c.copy(reqColor3(owner)); t.lift = 0.32; t.glow = 0.55; }
+      else { t.c.copy(SHARED); t.lift = 0.5 + Math.min(ref, 6) * 0.08; t.glow = 0.45; }
+    }
+  }
+
+  function flashOwner(id) {
+    for (let i = 0; i < n; i++) if (tgt[i].owner === id) cur[i].flash = 1;
+  }
+
+  // camera + interaction
+  let mx = 0, my = 0, hovered = -1;
+  canvas.addEventListener("pointermove", (ev) => {
+    const r = canvas.getBoundingClientRect();
+    mx = ((ev.clientX - r.left) / r.width) * 2 - 1;
+    my = ((ev.clientY - r.top) / r.height) * 2 - 1;
+    pointer.set(mx, -my);
+    tipPos = [ev.clientX - r.left, ev.clientY - r.top];
+  });
+  canvas.addEventListener("pointerleave", () => { hovered = -1; $("tooltip").style.display = "none"; mx = my = 0; });
+  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(9, 9);
+  let tipPos = [0, 0];
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(canvas);
+
+  let last = performance.now(), t = 0, running = false;
+  function frame() {
+    requestAnimationFrame(frame);
+    const now = performance.now();
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now; t += dt;
+    mat.uniforms.uTime.value = t;
+    // camera: slow orbit + mouse parallax, distance fitted to grid size
+    const rows = Math.ceil(n / cols) || 1;
+    const span = Math.max(cols, rows * 1.6);
+    const dist = 6 + span * 0.95;
+    const ang = Math.sin(t * 0.07) * 0.22 + mx * 0.18;
+    camera.position.set(Math.sin(ang) * dist * 0.55, dist * (0.78 - my * 0.06), Math.cos(ang) * dist * 0.72);
+    camera.lookAt(0, -0.4, 0.3);
+
+    if (mesh) {
+      const k = 1 - Math.pow(0.0015, dt);
+      for (let i = 0; i < n; i++) {
+        const c = cur[i], g = tgt[i];
+        c.lift += (g.lift - c.lift) * k;
+        c.scale += (1 - c.scale) * Math.min(1, dt * 7);
+        c.c.lerp(g.c, k);
+        c.glow += (g.glow - c.glow) * k;
+        c.flash = Math.max(0, c.flash - dt * 1.6);
+        const [x, z] = pos(i);
+        let lift = c.lift, glowv = c.glow;
+        if (g.state === 2) { lift += Math.sin(t * 2.2 + i * 0.6) * 0.04; glowv += 0.18 * (0.5 + 0.5 * Math.sin(t * 3 + i)); }
+        if (i === hovered) { lift += 0.25; glowv += 0.6; }
+        dummy.position.set(x, lift, z);
+        const sy = 1 + (g.state === 2 ? Math.min(g.ref, 6) * 0.15 : 0);
+        dummy.scale.set(c.scale, c.scale * sy, c.scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        const col = c.c;
+        const fr = c.flash;
+        aColor.setXYZ(i, col.r + fr * (1.4 - col.r), col.g * (1 - fr * 0.8), col.b * (1 - fr * 0.8));
+        aGlow.setX(i, glowv + fr * 1.5);
+      }
+      mesh.instanceMatrix.needsUpdate = true; aColor.needsUpdate = true; aGlow.needsUpdate = true;
+
+      // hover tooltip
+      ray.setFromCamera(pointer, camera);
+      const hit = ray.intersectObject(mesh, false)[0];
+      hovered = hit ? hit.instanceId : -1;
+      const tip = $("tooltip");
+      if (hovered >= 0) {
+        const g = tgt[hovered];
+        const names = ["free", "in use", "shared", "cached (reusable)"];
+        let s = `block ${hovered}  ${names[g.state]}`;
+        if (g.state === 1 || g.state === 2) s += `  owner #${g.owner}  refs ${g.ref}`;
+        tip.textContent = s; tip.style.display = "block";
+        tip.style.left = tipPos[0] + 14 + "px"; tip.style.top = tipPos[1] + 14 + "px";
+      } else tip.style.display = "none";
+    }
+    composer.render();
+  }
+  return { build, update, flashOwner };
+})();
 
 // ------------------------------------------------------------- lanes
 function renderLanes() {
