@@ -79,3 +79,11 @@ def test_one_rhyme_family_collapse_is_capped():
               "The shepherd wakes to count his gentle sheep,\nAnd sings them softly back again to sleep.\n")
     assert r(varied) > r(collapse) + 0.3
     assert reward(collapse, True, W)[1]["rhyme"] <= 1 / 3 + 1e-9
+
+
+def test_extra_lines_on_one_sound_are_penalised():
+    """GRPO v2 still drifted to ending most lines in "-ee" even without extra credit."""
+    many_ee = ("Being both arms, we shall have heard from me,\nTo let me see, and he will govern thee,\n"
+               "And I will swear his power for to see,\nAnd my exception to my brother be.\n")
+    _, parts = reward(many_ee, True, W)
+    assert parts["sound_repeat"] == 0.5  # 4 lines on one sound: 2 beyond the allowed 2

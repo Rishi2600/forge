@@ -60,6 +60,7 @@ class RewardWeights:
     target_lines: int = 4  # fluency bonuses scale up to this many lines (stops one-line hacking)
     variety_rules: bool = True  # no credit for repeated end words; cap credit per rhyme sound
     max_per_sound: int = 1  # rhymed lines credited per rhyme sound in one speech (1 = one couplet)
+    sound_repeat_penalty: float = 0.6  # per line beyond 2 that ends on an already-used sound (v2 still drifted to "-ee")
 
 
 def stressed_vowel(word: str) -> str | None:
@@ -76,7 +77,7 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
     lines = verse_lines(text)
     n = len(lines)
     parts = {"lines": n, "rhyme": 0.0, "meter": 0.0, "distinct": 0.0, "stop": float(finished),
-             "repeat": 0.0, "short": 0.0, "coverage": 0.0}
+             "repeat": 0.0, "short": 0.0, "coverage": 0.0, "sound_repeat": 0.0}
     if n == 0:
         return -0.5, parts
     ends = [last_word(l) for l in lines]
@@ -113,6 +114,11 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
     tri = list(zip(words, words[1:], words[2:]))
     parts["distinct"] = len(set(tri)) / len(tri) if tri else 0.0
     parts["repeat"] = (n - len({l.lower() for l in lines})) / n
+    counts: dict[str, int] = {}
+    for e in ends:
+        k = rhyme_key(e) or normalise(e)
+        counts[k] = counts.get(k, 0) + 1
+    parts["sound_repeat"] = sum(max(0, c - 2) for c in counts.values()) / n
     # Fluency bonuses are scaled by how much verse was written: a one-line
     # speech can't rhyme, and without this scaling GRPO learned to write
     # single clean lines to farm meter/variety/stop points instead.
@@ -120,7 +126,8 @@ def reward(text: str, finished: bool, w: RewardWeights) -> tuple[float, dict]:
     parts["coverage"] = coverage
     r = (w.rhyme * parts["rhyme"]
          + coverage * (w.meter * parts["meter"] + w.distinct * parts["distinct"] + w.stop * parts["stop"])
-         - w.repeat_penalty * parts["repeat"] - w.short_penalty * parts["short"])
+         - w.repeat_penalty * parts["repeat"] - w.short_penalty * parts["short"]
+         - w.sound_repeat_penalty * parts["sound_repeat"])
     return r, parts
 
 
@@ -133,7 +140,7 @@ class GRPOConfig:
     max_tokens: int = 72
     temperature: float = 1.0
     lr: float = 1e-3
-    beta_kl: float = 0.08  # pull towards the reference model (0.04 -> ppl 60 in v1)
+    beta_kl: float = 0.15  # pull towards the reference model (0.04 -> ppl 60 in v1; 0.08 -> ppl 38 in v2)
     clip: float = 0.2
     inner_epochs: int = 2  # gradient passes per batch of rollouts (PPO-style reuse)
     rank: int = 16
@@ -256,7 +263,7 @@ def main():
     ap.add_argument("--group-size", type=int, default=12)
     ap.add_argument("--prompts-per-step", type=int, default=8)
     ap.add_argument("--lr", type=float, default=1e-3)
-    ap.add_argument("--beta-kl", type=float, default=0.08)
+    ap.add_argument("--beta-kl", type=float, default=0.15)
     ap.add_argument("--threads", type=int, default=0)
     args = ap.parse_args()
     if args.threads:
