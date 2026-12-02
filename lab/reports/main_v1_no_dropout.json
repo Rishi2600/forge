@@ -1,0 +1,58 @@
+{
+  "name": "main_v1_no_dropout",
+  "adapter": null,
+  "time": "2026-12-02 01:21:55",
+  "seconds": 2.0,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.0,
+    "meter_rate": 0.7154,
+    "syllable_dev": 1.959,
+    "distinct3": 0.9792,
+    "repeated_lines": 0.0,
+    "sound_variety": 0.9756,
+    "stop_rate": 0.8333,
+    "avg_lines": 2.56,
+    "val_ppl": 28.254,
+    "quality": 0.6809
+  },
+  "samples": [
+    {
+      "prompt": "Boatswain:\n",
+      "text": "There is the duke that will revolt.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "Pedant:\n",
+      "text": "O, come for the time, and the nurse came!\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": "Go, tute more.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "BIANCA:\n",
+      "text": "I would require my life,\nI had not a gallow, that in a kill'd for.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "FERDINAND:\n",
+      "text": "Then smiled\nBetter gift-sconderity.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "CURTIS:\n",
+      "text": "We could still him,\nTread the body of a hunt, Bench:\nStay the cold latk, the rest, at the magistian time.\n",
+      "finish": "stop"
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "name": "base",
+  "adapter": null,
+  "time": "2026-12-02 01:21:27",
+  "seconds": 2.1,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.0,
+    "meter_rate": 0.752,
+    "syllable_dev": 1.768,
+    "distinct3": 0.9792,
+    "repeated_lines": 0.0,
+    "sound_variety": 0.992,
+    "stop_rate": 0.8125,
+    "avg_lines": 2.6,
+    "val_ppl": 25.303,
+    "quality": 0.6849
+  },
+  "samples": [
+    {
+      "prompt": "Boatswain:\n",
+      "text": "There is the king's womb's nobles.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "Pedant:\n",
+      "text": "O, sir, he should be your base you, go.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "KATHARINA:\n",
+      "text": "What sits not on?\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "BIANCA:\n",
+      "text": "No, sir, as I had, thou hast not so too much much,\nWhen none softly as my minds are false and true,\nThat was the kindred of our pity.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "FERDINAND:\n",
+      "text": "Then still be found;\nThey'll have solemner for the king's death,\nAnd every scarce like an accused times:\nThe manner of my peace, sweet gentlemen,\nBe cold and patient. By my love, I would\n'Tis not to-morrow, nor ancient double:\nI'll to the t",
+      "finish": "length"
+    },
+    {
+      "prompt": "CURTIS:\n",
+      "text": "I pardon him, sir;\nShe's a traitor.\n",
+      "finish": "stop"
+    }
+  ]
+}
