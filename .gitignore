@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/
+shots/
+checkpoints/*/train_log.json.bak
+.venv/
+/README.md
+/LOCAL_SETUP.md
+docs/img/
