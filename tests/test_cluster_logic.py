@@ -1,13 +1,16 @@
 """Cluster control logic, tested without processes: routing, autoscaling, canary gates,
-replica ports.
+replica ports and health checks.
 
 Fake pools and hand-made request records let every decision be checked
 deterministically and instantly.
 """
 
+import asyncio
 import socket
 import subprocess
 import time
+
+import httpx
 
 from forge.cluster.autoscaler import Autoscaler, ScalePolicy
 from forge.cluster.metrics import MetricsStore, RequestRecord
@@ -278,3 +281,27 @@ def test_spawn_never_hands_out_the_same_port_twice(tmp_path, monkeypatch):
         a, b = pool.spawn("v1"), pool.spawn("v1")
     assert base not in (a.port, b.port)
     assert a.port != b.port
+
+
+def test_health_check_rejects_another_replica_answering_on_the_port(tmp_path):
+    """If a replica fails to bind its port, another replica may be answering there.
+    That must not make it look healthy."""
+    answering = {"id": "r1"}
+
+    def handler(request):
+        return httpx.Response(200, json={"replica": {"id": answering["id"], "version": "v1"},
+                                         "live": {"waiting": 0}, "engine": {"num_blocks": 64}})
+
+    pool = ReplicaPool(SpecRegistry(), log_dir=tmp_path)
+    pool._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    rep = Replica("r2", "v1", 9999, NoProcess())
+
+    async def check_twice():
+        await pool._check(rep)  # r1 answers on r2's port
+        first = (rep.state, rep.health_failures)
+        answering["id"] = "r2"
+        await pool._check(rep)  # now r2 itself answers
+        return first
+
+    assert asyncio.run(check_twice()) == ("starting", 1)
+    assert rep.state == "ready"

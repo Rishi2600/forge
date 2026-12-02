@@ -206,8 +206,14 @@ class ReplicaPool:
         try:
             r = await self._client.get(rep.url + "/api/state")
             r.raise_for_status()
-            rep.engine = r.json()["live"]
-            rep.engine["kv_total"] = r.json()["engine"]["num_blocks"]
+            state = r.json()
+            # whoever answers must be this replica: if its own process failed to
+            # bind the port, another replica may be the one listening there
+            answering = (state.get("replica") or {}).get("id")
+            if answering != rep.id:
+                raise RuntimeError(f"port {rep.port} is answered by {answering!r}, not {rep.id!r}")
+            rep.engine = state["live"]
+            rep.engine["kv_total"] = state["engine"]["num_blocks"]
             rep.health_failures = 0
             if rep.state == "starting":
                 rep.state = "ready"
