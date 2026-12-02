@@ -9,6 +9,7 @@ import time
 from forge.cluster.autoscaler import Autoscaler, ScalePolicy
 from forge.cluster.metrics import MetricsStore, RequestRecord
 from forge.cluster.pool import Replica
+from forge.cluster.rollout import GateRules, RolloutController
 from forge.cluster.router import Router, pick_version
 
 
@@ -36,6 +37,33 @@ class FakePool:
     def alive(self, version=None):
         return [r for r in self.replicas.values() if r.state in ("starting", "ready")
                 and (version is None or r.version == version)]
+
+
+class FakeRegistry:
+    def __init__(self, offline=None):
+        self.stable = "v1"
+        self.versions = {"v1": {}, "v2": {}, "bad": {}}
+        self.offline = offline or {}
+
+    def set_stable(self, v):
+        self.stable = v
+
+    def available(self, v):
+        return True
+
+    def offline_quality(self, v):
+        return self.offline.get(v)
+
+
+GOOD = "The morning sun doth rise upon the hill,\nAnd all the valley lies in silence still.\n"
+BAD = "zq xv zq xv zq xv zq xv zq xv\n"
+
+
+def add(metrics, version, n, ttft=0.1, ok=True, text=GOOD, t=None):
+    now = t or time.time()
+    for _ in range(n):
+        metrics.add(RequestRecord(t_start=now, version=version, replica="x", t_first=now + ttft, t_end=now + ttft + 0.2,
+                                  ok=ok, status="ok" if ok else "error", finish_reason="stop", tokens=20, text=text))
 
 
 # ----------------------------------------------------------------- router
@@ -116,3 +144,78 @@ def test_autoscaler_scales_down_slowly_and_self_heals():
         r.state = "dead"
     assert a.tick("v1", t + 16) == "heal"
     assert len(pool.alive("v1")) == 1
+
+
+# ----------------------------------------------------------------- rollout
+def controller(offline=None, **rules):
+    pool, m = FakePool(), MetricsStore()
+    reg = FakeRegistry(offline)
+    pool.spawn("v1")
+    r = GateRules(stage_s=10, min_requests=5, **rules)
+    return RolloutController(reg, pool, m, r), pool, m, reg
+
+
+def run_stage(c, m, version_quality, t, canary_ttft=0.1, canary_ok=True, canary_text=GOOD):
+    add(m, "v1", 20, ttft=0.1, t=t)
+    add(m, c.canary, 10, ttft=canary_ttft, ok=canary_ok, text=canary_text, t=t)
+    c.tick(t + 11)
+
+
+def test_offline_gate_blocks_bad_version_unless_forced():
+    c, pool, m, reg = controller(offline={"v1": 0.70, "bad": 0.40})
+    res = c.start("bad")
+    assert not res["ok"] and "offline" in res["reason"]
+    assert c.state == "idle" and not pool.alive("bad")
+    assert c.start("bad", force=True)["ok"]
+
+
+def test_healthy_canary_walks_all_stages_and_is_promoted():
+    c, pool, m, reg = controller()
+    assert c.start("v2")["ok"]
+    t = time.time()
+    c.tick(t)  # canary replica is ready -> stage 0
+    assert c.weights == {"v1": 0.9, "v2": 0.1}
+    for stage_weight in (0.5, 1.0):
+        c.stage_started = t
+        run_stage(c, m, None, t)
+        t += 0.001
+        assert c.state in ("canary", "promoting")
+    c.stage_started = t
+    run_stage(c, m, None, t)
+    assert c.state == "promoting" and reg.stable == "v2"
+    c.tick(time.time())
+    assert c.state == "idle"
+    assert any(e[0] == "drain" and e[1] == "v1" for e in pool.log), "old version drained after promotion"
+
+
+def test_slow_canary_is_rolled_back():
+    c, pool, m, reg = controller()
+    c.start("v2")
+    t = time.time()
+    c.tick(t)
+    c.stage_started = t
+    run_stage(c, m, None, t, canary_ttft=1.5)
+    assert c.state == "idle" and reg.stable == "v1"
+    assert c.weights == {"v1": 1.0}
+    assert c.history[-1]["outcome"] == "rolled_back" and "latency" in c.history[-1]["reason"]
+
+
+def test_gibberish_canary_fails_quality_gate():
+    c, pool, m, reg = controller()
+    c.start("bad", force=True)
+    t = time.time()
+    c.tick(t)
+    c.stage_started = t
+    run_stage(c, m, None, t, canary_text=BAD)
+    assert c.history[-1]["outcome"] == "rolled_back" and "quality" in c.history[-1]["reason"]
+
+
+def test_erroring_canary_fast_fails_mid_stage():
+    c, pool, m, reg = controller()
+    c.start("v2")
+    t = time.time()
+    c.tick(t)
+    c.stage_started = t
+    add(m, "v2", 10, ok=False, t=t)
+    c.tick(t + 1)  # long before the stage would end
+    assert c.history[-1]["outcome"] == "rolled_back" and "fast fail" in c.history[-1]["reason"]
