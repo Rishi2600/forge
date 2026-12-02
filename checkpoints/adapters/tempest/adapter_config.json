@@ -1,0 +1,32 @@
+{
+  "name": "tempest",
+  "rank": 8,
+  "alpha": 16.0,
+  "targets": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "speakers": [
+    "PROSPERO",
+    "MIRANDA",
+    "ARIEL",
+    "CALIBAN",
+    "GONZALO",
+    "SEBASTIAN",
+    "ANTONIO",
+    "ALONSO",
+    "FERDINAND",
+    "STEPHANO",
+    "TRINCULO"
+  ],
+  "base_model": "checkpoints/main",
+  "base_voice_ppl": 52.096,
+  "params": 227328,
+  "best_step": 100,
+  "voice_ppl": 23.798
+}

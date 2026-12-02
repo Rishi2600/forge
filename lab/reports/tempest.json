@@ -1,0 +1,59 @@
+{
+  "name": "tempest",
+  "adapter": "tempest",
+  "time": "2026-12-02 01:21:30",
+  "seconds": 1.7,
+  "config": {
+    "n_prompts": 48,
+    "max_tokens": 96,
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "seed": 1234,
+    "ppl_windows": 40
+  },
+  "metrics": {
+    "rhyme_rate": 0.0,
+    "meter_rate": 0.5648,
+    "syllable_dev": 2.648,
+    "distinct3": 0.9783,
+    "repeated_lines": 0.0,
+    "sound_variety": 1.0,
+    "stop_rate": 0.9167,
+    "avg_lines": 2.25,
+    "val_ppl": null,
+    "voice_ppl": 24.746,
+    "quality": 0.6639
+  },
+  "samples": [
+    {
+      "prompt": "PROSPERO:\n",
+      "text": "No, my lord.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "MIRANDA:\n",
+      "text": "O, my fortune,\nAlack, 'tis so.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "ARIEL:\n",
+      "text": "What sea-hurked's a virtue!\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "CALIBAN:\n",
+      "text": "No, sir.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "GONZALO:\n",
+      "text": "Then have yourself fresh yourself.\n",
+      "finish": "stop"
+    },
+    {
+      "prompt": "SEBASTIAN:\n",
+      "text": "I pardon him, nor of such complexions.\n",
+      "finish": "stop"
+    }
+  ]
+}
