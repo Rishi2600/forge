@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge - live inference console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23ff7a2f%22/%3E%3Crect x=%229%22 y=%229%22 width=%2214%22 height=%2214%22 rx=%223%22 fill=%22%2306070b%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/console.css">
+<script type="importmap">
+{ "imports": {
+    "three": "/static/vendor/three.module.js",
+    "three/addons/": "/static/vendor/addons/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand">
+      <div class="mark"><span></span></div>
+      <div>
+        <div class="wordmark">FORGE</div>
+        <div class="sub">inference engine <span id="conn" class="conn">connecting</span></div>
+      </div>
+    </div>
+    <div id="chips" class="chips"></div>
+    <div class="controls">
+      <div class="ctl-group">
+        <button id="btn-traffic" class="btn primary" title="Fire a burst of demo requests">Send traffic</button>
+        <select id="traffic-n" class="sel" title="How many requests">
+          <option value="8">8</option><option value="16" selected>16</option>
+          <option value="32">32</option><option value="64">64</option>
+        </select>
+        <label class="chk" title="Most demo requests start with the same long preamble, so prefix caching kicks in"><input id="traffic-shared" type="checkbox" checked> shared prefix</label>
+      </div>
+      <div class="ctl-group">
+        <span class="lbl">speculative</span>
+        <select id="spec-k" class="sel" title="Draft tokens guessed per step (0 = off)">
+          <option value="0">off</option><option value="2">k=2</option><option value="3">k=3</option>
+          <option value="4">k=4</option><option value="6">k=6</option>
+        </select>
+      </div>
+      <div class="ctl-group" title="Add a delay after every engine step so you can follow it">
+        <span class="lbl">slow-mo</span>
+        <input id="slowmo" type="range" min="0" max="400" step="10" value="0">
+        <span id="slowmo-v" class="mono dim">0ms</span>
+      </div>
+      <button id="btn-pause" class="btn ghost">Pause</button>
+    </div>
+  </header>
+
+  <section id="left" class="panel">
+    <div class="panel-h">
+      <h2>Requests</h2>
+      <span id="req-count" class="mono dim"></span>
+      <button class="help" data-help="requests">?</button>
+    </div>
+    <div id="lanes" class="lanes"></div>
+    <div id="playground">
+      <textarea id="pg-prompt" rows="2" spellcheck="false">ROMEO:
+</textarea>
+      <div class="pg-row">
+        <span class="lbl">temp</span>
+        <input id="pg-temp" type="range" min="0" max="1.5" step="0.05" value="0.8">
+        <span id="pg-temp-v" class="mono dim">0.80</span>
+        <button id="pg-send" class="btn primary sm">Stream</button>
+      </div>
+      <pre id="pg-out" class="pg-out"></pre>
+    </div>
+  </section>
+
+  <section id="center" class="panel stage">
+    <canvas id="field"></canvas>
+    <div class="stage-overlay">
+      <div class="panel-h floating">
+        <h2>KV cache</h2>
+        <span id="kv-desc" class="mono dim"></span>
+        <button class="help" data-help="kv">?</button>
+      </div>
+      <div class="kv-meter"><div id="kv-bar"></div><span id="kv-pct" class="mono"></span></div>
+      <div class="legend">
+        <span><i class="sw free"></i>free</span>
+        <span><i class="sw used"></i>in use (colour = request)</span>
+        <span><i class="sw shared"></i>shared prefix</span>
+        <span><i class="sw cached"></i>cached, reusable</span>
+      </div>
+    </div>
+    <div id="tooltip" class="tooltip"></div>
+  </section>
+
+  <section id="right" class="panel">
+    <div class="panel-h">
+      <h2>Live</h2>
+      <button class="help" data-help="metrics">?</button>
+    </div>
+    <div class="tiles">
+      <div class="tile big"><div class="k">generated tokens / s</div><div id="m-gen" class="v">0</div><canvas id="spark-gen" class="spark"></canvas></div>
+      <div class="tile"><div class="k">running</div><div id="m-run" class="v">0</div></div>
+      <div class="tile"><div class="k">waiting</div><div id="m-wait" class="v">0</div></div>
+      <div class="tile"><div class="k">step time</div><div id="m-step" class="v">0<small>ms</small></div></div>
+      <div class="tile"><div class="k">preemptions</div><div id="m-pre" class="v">0</div></div>
+    </div>
+
+    <div class="panel-h sub">
+      <h2>Speculative decoding</h2>
+      <button class="help" data-help="spec">?</button>
+    </div>
+    <div class="spec-head">
+      <div class="gauge"><svg viewBox="0 0 120 70"><path class="g-bg" d="M10 62 A50 50 0 0 1 110 62"/><path id="g-fg" class="g-fg" d="M10 62 A50 50 0 0 1 110 62"/></svg><div id="m-accept" class="g-v">-</div><div class="g-k">draft accepted</div></div>
+      <div class="spec-note dim" id="spec-note">Draft model guesses ahead; the main model checks all guesses in one pass.</div>
+    </div>
+    <div id="spec-log" class="spec-log"></div>
+
+    <div class="panel-h sub">
+      <h2>Prefix cache</h2>
+      <button class="help" data-help="prefix">?</button>
+    </div>
+    <div class="prefix">
+      <div class="pbar"><div id="m-prefix-bar"></div></div>
+      <div class="prefix-row"><span id="m-prefix" class="mono">0%</span><span class="dim">of prompt tokens reused</span></div>
+      <div class="prefix-row"><span id="m-shared" class="mono">0</span><span class="dim">shared blocks</span><span id="m-cached" class="mono">0</span><span class="dim">reusable blocks</span></div>
+    </div>
+  </section>
+
+  <section id="bottom" class="panel">
+    <div class="panel-h">
+      <h2>Batch timeline</h2>
+      <span class="dim mono">each column = one engine step, each colour = one request</span>
+      <span class="tl-legend"><i class="sw hatch"></i>reading prompt (prefill) <i class="sw solid"></i>generating (decode) <i class="sw specsw"></i>draft tokens checked</span>
+      <button class="help" data-help="timeline">?</button>
+    </div>
+    <canvas id="timeline"></canvas>
+  </section>
+</div>
+
+<div id="help-pop" class="help-pop"></div>
+<div id="toast" class="toast"></div>
+<script type="module" src="/static/console.js"></script>
+</body>
+</html>
