@@ -36,8 +36,16 @@ from .registry import Registry
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def free_port(start: int) -> int:
+def free_port(start: int, taken: set[int] = frozenset()) -> int:
+    """First port from `start` that nothing is bound to and no replica was promised.
+
+    Being bindable right now is not enough: a replica binds its port a few
+    seconds after it is spawned (it loads torch first), so the port of a
+    replica that is still starting looks free. `taken` holds those ports.
+    """
     for port in range(start, start + 500):
+        if port in taken:
+            continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             try:
                 s.bind(("127.0.0.1", port))
@@ -111,11 +119,15 @@ class ReplicaPool:
         return [r for r in self.replicas.values() if r.state not in ("stopped",)
                 or time.time() - r.started_at < 2]
 
+    def ports_in_use(self) -> set[int]:
+        """Ports promised to replicas whose process may still hold (or not yet hold) them."""
+        return {r.port for r in self.replicas.values() if r.state in ("starting", "ready", "draining")}
+
     # ---------------------------------------------------------- lifecycle
     def spawn(self, version: str, reason: str = "") -> Replica:
         spec = self.registry.get(version)
         rid = f"r{next(self._ids)}"
-        port = free_port(self.base_port + len(self.replicas))
+        port = free_port(self.base_port + len(self.replicas), self.ports_in_use())
         cmd = [self.python, "-m", "forge.server", "--model", spec["checkpoint"], "--port", str(port),
                "--replica-id", rid, "--version", version, "--threads", str(self.threads),
                "--num-blocks", str(self.num_blocks)]

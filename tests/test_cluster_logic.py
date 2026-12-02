@@ -1,14 +1,17 @@
-"""Cluster control logic, tested without processes: routing, autoscaling, canary gates.
+"""Cluster control logic, tested without processes: routing, autoscaling, canary gates,
+replica ports.
 
 Fake pools and hand-made request records let every decision be checked
 deterministically and instantly.
 """
 
+import socket
+import subprocess
 import time
 
 from forge.cluster.autoscaler import Autoscaler, ScalePolicy
 from forge.cluster.metrics import MetricsStore, RequestRecord
-from forge.cluster.pool import Replica
+from forge.cluster.pool import Replica, ReplicaPool
 from forge.cluster.rollout import GateRules, RolloutController
 from forge.cluster.router import Router, pick_version
 
@@ -243,3 +246,35 @@ def test_quality_comparison_ignores_adapter_traffic():
         m.add(RequestRecord(t_start=now, version="v1", replica="x", t_first=now + 0.1, t_end=now + 0.3, ok=True,
                             status="ok", finish_reason="stop", tokens=20, text=GOOD, adapter="forge-shakespeare:rhymer"))
     assert m.stats(seconds=60, version="v1", with_quality=True)["quality"] < 0.6
+
+
+# -------------------------------------------------------------------- pool
+class SpecRegistry:
+    def get(self, version):
+        return {"checkpoint": "checkpoints/none"}
+
+
+class NoProcess:
+    """Stands in for subprocess.Popen: the pool's bookkeeping runs, no process starts."""
+
+    def __init__(self, *args, stdout=None, **kwargs):
+        if stdout is not None:
+            stdout.close()
+
+    def poll(self):
+        return None
+
+
+def test_spawn_never_hands_out_the_same_port_twice(tmp_path, monkeypatch):
+    """Found by a flaky integration test: with the base port busy, two replicas
+    spawned back to back were both given the next port, and the second one
+    crashed with "address already in use"."""
+    monkeypatch.setattr(subprocess, "Popen", NoProcess)
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        base = busy.getsockname()[1]
+        pool = ReplicaPool(SpecRegistry(), base_port=base, log_dir=tmp_path)
+        a, b = pool.spawn("v1"), pool.spawn("v1")
+    assert base not in (a.port, b.port)
+    assert a.port != b.port
