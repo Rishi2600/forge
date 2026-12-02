@@ -73,6 +73,8 @@ class ConfigUpdate(BaseModel):
     spec_k: int | None = Field(None, ge=0, le=8)
     step_delay_ms: float | None = Field(None, ge=0, le=2000)
     paused: bool | None = None
+    fault_latency_ms: float | None = Field(None, ge=0, le=10000)
+    fault_error_rate: float | None = Field(None, ge=0, le=1)
 
 
 class LoadRequest(BaseModel):
@@ -103,9 +105,13 @@ def chat_to_prompt(messages: list[ChatMessage]) -> str:
 
 
 # ------------------------------------------------------------------------ app
-def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
-               demo_prompts: list[str] | None = None) -> FastAPI:
+def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare", demo_prompts: list[str] | None = None,
+               replica: dict | None = None, faults: dict | None = None) -> FastAPI:
+    """replica: identity when run inside Forge Cluster ({"id", "version"}).
+    faults: fault injection for testing rollbacks ({"latency_ms", "error_rate"})."""
     runner = EngineRunner(engine)
+    replica = replica or {}
+    faults = faults or {}
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -115,6 +121,17 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
 
     app = FastAPI(title="Forge", version="0.1.0", lifespan=lifespan)
     app.state.runner = runner
+    app.state.faults = faults
+
+    @app.middleware("http")
+    async def inject_faults(request: Request, call_next):
+        if request.url.path.startswith("/v1/") and request.method == "POST":
+            f = app.state.faults
+            if f.get("latency_ms"):
+                await asyncio.sleep(f["latency_ms"] / 1000)
+            if f.get("error_rate") and random.random() < f["error_rate"]:
+                return JSONResponse({"error": {"message": "injected fault", "type": "server_error"}}, status_code=500)
+        return await call_next(request)
 
     def resolve_adapter(model_field: str | None) -> str | None:
         """'forge-shakespeare' -> base model; 'forge-shakespeare:tempest' or 'tempest' -> adapter."""
@@ -185,6 +202,11 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
                                              "created": int(time.time()), "parent": model_name if ":" in i else None}
                                             for i in ids]}
 
+    @app.get("/healthz")
+    async def healthz():
+        return {"ok": True, "replica": replica, "running": len(engine.scheduler.running),
+                "waiting": len(engine.scheduler.waiting)}
+
     @app.post("/v1/completions")
     async def completions(body: CompletionRequest, request: Request):
         prompts = body.prompt if isinstance(body.prompt, list) else [body.prompt]
@@ -254,6 +276,8 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
         gen_tps, proc_tps = e.metrics.throughput()
         return {
             "model": model_name,
+            "replica": replica,
+            "faults": app.state.faults,
             "adapters": sorted(e.adapters),
             "model_config": e.model.cfg.to_dict(),
             "params": e.model.num_params(),
@@ -303,6 +327,10 @@ def create_app(engine: LLMEngine, model_name: str = "forge-shakespeare",
         if body.paused is not None:
             runner.paused = body.paused
             runner._wake.set()
+        if body.fault_latency_ms is not None:
+            app.state.faults["latency_ms"] = body.fault_latency_ms
+        if body.fault_error_rate is not None:
+            app.state.faults["error_rate"] = body.fault_error_rate
         await asyncio.sleep(0.05)
         return state()
 

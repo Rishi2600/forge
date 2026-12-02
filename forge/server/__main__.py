@@ -38,6 +38,11 @@ def main():
     ap.add_argument("--adapters-dir", default=None, help="load every LoRA adapter in this folder")
     ap.add_argument("--adapter", action="append", default=[], help="load one LoRA adapter (repeatable)")
     ap.add_argument("--model-name", default="forge-shakespeare")
+    # used by Forge Cluster
+    ap.add_argument("--replica-id", default=None)
+    ap.add_argument("--version", default=None)
+    ap.add_argument("--fault-latency-ms", type=float, default=0.0, help="testing: delay every API request")
+    ap.add_argument("--fault-error-rate", type=float, default=0.0, help="testing: fail this share of requests")
     args = ap.parse_args()
 
     if args.threads:
@@ -75,7 +80,9 @@ def main():
     except OSError:
         pass
 
-    app = create_app(engine, model_name=args.model_name, demo_prompts=demo or None)
+    replica = {"id": args.replica_id, "version": args.version} if args.replica_id else None
+    faults = {"latency_ms": args.fault_latency_ms, "error_rate": args.fault_error_rate}
+    app = create_app(engine, model_name=args.model_name, demo_prompts=demo or None, replica=replica, faults=faults)
     app.state.runner.step_delay = args.step_delay_ms / 1000
     print(f"Forge serving on http://{args.host}:{args.port}  (console at /, API at /v1)", flush=True)
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
